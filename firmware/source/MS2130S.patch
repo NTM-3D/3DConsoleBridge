@@ -1,0 +1,1365 @@
+diff --git a/Makefile b/Makefile
+index 4195a34..b993b42 100644
+--- a/Makefile
++++ b/Makefile
+@@ -302,7 +302,7 @@ test: $(wildcard tests/*_test.c tests/test_*.h) tests/nosig_check.py tests/pack_
+ 	$(B)/video_clock_test_ms2130
+ 	$(TEST_CC) -Wno-sign-compare -Wno-int-to-pointer-cast $(LINK_REACHED) tests/video_timing_test.c -o $(B)/video_timing_test
+ 	$(B)/video_timing_test
+-	$(TEST_CC) -Wno-sign-compare -Wno-pointer-to-int-cast tests/genlock_test.c -o $(B)/genlock_test
++	$(TEST_CC) $(AS_MS2130) -Wno-sign-compare -Wno-pointer-to-int-cast tests/genlock_test.c -o $(B)/genlock_test
+ 	$(B)/genlock_test
+ 	$(PYTHON) tests/pack_fw_test.py
+ test: $(B)/fw_version.h
+diff --git a/README.md b/README.md
+index 1611113..c674ca6 100644
+--- a/README.md
++++ b/README.md
+@@ -20,7 +20,7 @@ The stock firmware uses the same USB IDs, so `lsusb` shows which chip a card has
+ | :-- | :-- | :-- |
+ | **Formats over USB** | YUY2, MJPEG | YUY2, MJPEG, NV12, RGB24 |
+ | **Fastest modes (USB 3.0)** | YUY2: `1080p60`, `720p120`, `1440p60`; MJPEG: `1080p60`, `1440p30` | YUY2: `1080p60`, `720p144`, `1440p50`; MJPEG: `2160p60`, `1440p144`, `1080p240`; NV12: `1080p120`, `1440p60`, `720p240`; RGB24: `1080p60`, `720p120` |
+-| **HDMI input (built-in EDID)** | up to `1440p60`, `720p120` and `4K30` | also `1080p120`, and `4K60` as YCbCr 4:2:0 |
++| **HDMI input (built-in EDID)** | MS2130 and MS2130S: the 3D EDID of 3DConsoleBridge. MS2131: up to `1440p60`, `720p120` and `4K30` | MS2131S: also `1080p120`, and `4K60` as YCbCr 4:2:0 |
+ | **Latency setting** | [`tearfree`, `low`, `extreme`](#latency-modes-low-tearfree-and-extreme) | none: `1080p60` YUY2 has whole frames after about 17 ms anyway ([measurements](docs/MS2130S.md#latency)) |
+ | **Aspect ratio** | pillarbox / letterbox, stretch, native 1:1 | pillarbox / letterbox, stretch |
+ | **HDMI OUT, HDR pass-through to its monitor, 3.5 mm output** | MS2131 | MS2131S |
+@@ -59,9 +59,10 @@ This list describes the MS2130 and MS2131, and most of it was measured on an MS2
+ - **Live HDMI RX Capture & Animated `NO SIGNAL` Screen**:
+   - Open-source 256-byte EDID (`720×400@70` for VGA text and PXE boot screens, `640×480`, `480p`, `576p`, `800×600`, `1024×768`, `720p60/120`, `1280×800`, `1280×1024`, `1440×900`, `1600×900`, `1080p24/30/50/60`, `2560×1440@60/30`, `3840×2160@30`), Synopsys DWC HDMI RX + multi-band Gen3 TMDS PHY lock, live HDMI AVI InfoFrame color-space auto-CSC (`RGB` / `YCbCr 4:4:4` / `4:2:2` / `4:2:0` + DVI fallback), and clean hot-unplug/replug recovery.
+   - Firmware-rendered **`NO SIGNAL`** screen with a subtle animated status indicator streamed from DWC3 SRAM whenever HDMI is disconnected, in both YUY2 and MJPEG (the MJPEG frame is a CPU-composed DC-only baseline JPEG with one restart interval per MCU row, ~17 KB at 1080p, paced to the committed frame rate; one plain frame without restart markers goes before live video, so decoders that keep the restart interval, like Intel QSV, decode the live frames whole). Switches seamlessly to/from live HDMI hardware DMA on exact frame boundaries.
+-  - **`OUT OF RANGE`** screen (amber indicator) when the source is locked but can't be shown: sizes outside 320–4096 × 240–2160, or (with `open-ms2130-ctl fit off`) inputs too fast for the SDRAM at the chosen output mode. By default those fast inputs (e.g. `1080p75`/`90`/`120` into `1080p60`, garbled before) are stored narrower and shown slightly softer instead.
++  - **`OUT OF RANGE`** screen (amber indicator) when the source is locked but can't be shown: sizes outside 320–4096 × 240–2205, or (with `open-ms2130-ctl fit off`) inputs too fast for the SDRAM at the chosen output mode. By default those fast inputs (e.g. `1080p75`/`90`/`120` into `1080p60`, garbled before) are stored narrower and shown slightly softer instead.
+ - **Supported UVC Modes & Hardware Scaling**:
+   - **Sizes** (stock's 11, both formats): `1920×1080`, `1600×1200`, `1360×768`, `1280×1024`, `1280×960`, `1280×720`, `1024×768`, `800×600`, `720×576`, `720×480`, `640×480`, plus `640×360`, `384×216` and `320×240` for ambilight/LED grabbers such as HyperHDR (all at 60 fps even on USB 2.0, see [docs/COLOUR.md](docs/COLOUR.md)), and **`2560×1440`** (below). `720×576`/`720×480` are treated as square pixels (a 16:9 input is letterboxed to `720×404` in `720×480`).
++  - **HDMI 1.4 frame packing** (YUY2 on USB 3.0; `1920×2206` ran on an MS2130, the rest is not yet tested): `1920×2206@24` (2205 lines and a black one) and `1280×1470@60`, both eyes with the blank lines between them, at the source's own rate (23.976, 59.94). The source only sends it if the EDID offers 3D, as the built-in EDID of the MS2130 and MS2130S does. Both chips count stored lines in 11 bits, so they store `1920×2205` in 2046 lines and stretch them back for `1920×2206`.
+   - **Native `2560×1440`, no rescaling** (YUY2 on USB 3.0, MJPEG on both speeds; `30`/`25`/`20`/`15` fps, in YUY2 also `60`/`50`, below): a 1440p input is stored 1:1 and comes out pixel-exact (checked per pixel with `tools/check_hash.py`). The frame doesn't fit the two stock frame buffers, so it uses one 4M-pixel buffer that the output reads (at a 120 MHz pixel clock) while the input writes it. The SDRAM clock goes from stock's 180 MHz to 210 MHz while one of these modes streams (at 180 MHz the 2560-wide store was 97 % wrong pixels), and a genlock keeps the read just behind the write so frames don't tear. Input frames that aren't shown (every 2nd at `1440p60` → 30) are kept out of the buffer, or they would overtake the read. The output always runs at a whole number of input frames: 30 fps from `1440p60` (every 2nd frame) or from `1440p30` (every frame), 25 fps from `1440p50` (also when 30 is requested), 20/15 fps at 3:1/4:1. `4K30` is stored 2048 wide and stretched, 1080p and smaller inputs are upscaled. The method (210 MHz SDRAM, one buffer, 120 MHz read, genlock) comes from the MS2131 patches [ms2131-1440p-firmware](https://github.com/danilobreda/ms2131-1440p-firmware) and [ms2131-tools](https://github.com/nirbhayagga/ms2131-tools).
+   - **`2560×1440` at 60 fps** (YUY2, USB 3.0): every input frame of a `1440p60` source, 1:1 and whole, from the same one buffer. This needs **higher clocks while such a stream runs**, in every latency setting: the SDRAM at 273 MHz (stock 180, the 30 fps mode 210) and the USB bus inside the chip at 309 MHz (stock 250). These are the lowest that work, plus one step. It also needs almost all of USB 3.0 (442 of ~458 MB/s). See [2560×1440 at 60 fps](#25601440-at-60-fps).
+   - **Low latency at `2560×1440`** with 30 fps: ~6 ms less with `open-ms2130-ctl latency low` (~12 ms with `fast-sdram on`, ~15 ms with `fast-usb on` as well), and up to 17 ms on top of that for 30 fps console games. See [Latency Modes](#latency-modes-low-tearfree-and-extreme).
+@@ -269,7 +270,9 @@ The commands are the same as on Linux. `list` shows each stick's serial number,
+ On Windows, CLI processes take turns using the same stick. `watch` releases it between updates and skips a refresh if the device is busy. If another HID tool keeps interrupting commands, pause its polling and try again. If a change could not be confirmed, check the current setting or `edid info` before repeating it. Close other HID clients, including `watch`, before running `flashread`, which needs exclusive access.
+ 
+ ### `open-ms2130-flash` on Windows
+-> **Tried so far**: Windows 11 with MS2131 cards (backup, verify and write with open-ms213x or the stock firmware on the card, and a write through the ROM loader) and an MS2130 stick with open-ms213x; on another PC an MS2131S and an MS2130S, both with open-ms213x (write, verify and automatic start). Not tried: an MS2130 with stock firmware or in its ROM loader, and an MS2130S or MS2131S with stock firmware or in its ROM loader. Please report how it goes.
++> **Tried so far**: Windows 11 with MS2131 cards (backup, verify and write with open-ms213x or the stock firmware on the card, and a write through the ROM loader) and an MS2130 stick with open-ms213x; on another PC an MS2131S and an MS2130S, both with open-ms213x (write, verify and automatic start). An MS2130S with stock firmware too (backup, write and verify, and back to stock). Not tried: an MS2130 with stock firmware, an MS2131S with stock firmware, and the ROM loaders of the MS2130 and the S chips. Please report how it goes.
++
++The tool saves firmware that is not open-ms213x to `backup-BOARD-….bin` in the current folder before it writes (`-B` skips that). If it can't read or save a valid image, it writes nothing. The stock firmware of the S chips has HID reports of up to 4095 bytes, for which Windows wants long buffers; the tool sends its 8 bytes in those, always as report 1.
+ 
+ The flasher also builds as one static `open-ms2130-flash.exe` that uses the Windows HID driver, like the control CLI: no libusb, no Zadig, no driver change.
+ ```bash
+diff --git a/docs/DEVELOPMENT.md b/docs/DEVELOPMENT.md
+index 417e78b..5706795 100644
+--- a/docs/DEVELOPMENT.md
++++ b/docs/DEVELOPMENT.md
+@@ -222,7 +222,7 @@ build/open-ms2130-ctl flashread 10000 1000   # hex-dump SPI flash via 0xF7 (here
+ 
+ **MS2130S audio, USB events and watchdog:** `usb_dbg_retries` / `usb_dbg_retry_all` (new connections because a host had not configured the card for 8 s: since it was last configured, 3 at most, and since the start), `codec_dbg_inputs` (MS2131S: mixed into the USB audio now, bit 0 line-in, bit 1 mic), `aud_dbg_clk` (receiver audio clock mode, `0` = no audio packets yet), `aud_dbg_clk_sts` (`0xFC16` after setup, 7 or 3 = running), `usb_dbg_ep0_late` (control data stages that started without microframe 0 because it did not come in time; wraps at 256), `usb_dbg_evt_max` (most events found waiting; 64 = the controller's buffer was full), `usb_dbg_evq_lost` (events dropped because the queue was full, should stay 0), `usb_dbg_aud_early` (audio streams started from inside a video start, `usb_hid_drain_start_audio()`), `usb_dbg_aud_nrdy` / `usb_dbg_aud_rearm` (audio XFERNOTREADYs drained while audio was not running, and CLEARSTALLs issued there to get one). Blocking waits must call `usb_hid_drain()`. If `usb_hid_poll()` does not run for ~4 s, the Timer0 interrupt restarts the firmware, up to 5 times, and leaves a record at XDATA `0x1FC0`: `A5 5A`, restart count, SP, then the stack downwards, with the PC of the hang at `0x1FC8` (high) and `0x1FC9`. See `src/watchdog.h`. Look the address up in the flashed build's `.map`.
+ 
+-**MS2130S video** (video_s.c): `vid_dbg_opts` (writable, bit 2 = start the packetizer without the pipeline), `vid_dbg_flush_ms` (writable, packetizer flush at a start, nominal ms), `vid_dbg_clk2` / `vid_dbg_clk3` (status of the SDRAM and pixel clocks), `vid_dbg_mode` (path of the last start, `PIPE_*` in video_s.c: 2 = tear-free buffer, 1 = input slower than the output, `0x10` NV12, `0x20` unbuffered, `0x24`/`0x28` unscaled and `0x44`/`0x48` scaled MJPEG through the JPEG buffer), `vid_dbg_starts`, `vid_dbg_latch` (wait for the `0xF620` latch at the last start, `0xFFFF` = timed out, harmless), `vid_dbg_src_rate` (input rate × 100), `sdram_dbg_tap` / `sdram_dbg_win` / `sdram_dbg_pass[4]` (chosen read phase, `0xFF` = training failed and is retried at the next start; length of the passing run; pass bitmap).
++**MS2130S video** (video_s.c): `vid_dbg_opts` (writable, bit 2 = start the packetizer without the pipeline; read at a start, for trials: other bits unused), `vid_dbg_flush_ms` (writable, packetizer flush at a start, nominal ms), `vid_dbg_clk2` / `vid_dbg_clk3` (status of the SDRAM and pixel clocks), `vid_dbg_mode` (path of the last start, `PIPE_*` in video_s.c: 2 = tear-free buffer, 1 = input slower than the output, `0x10` NV12, `0x20` unbuffered, `0x24`/`0x28` unscaled and `0x44`/`0x48` scaled MJPEG through the JPEG buffer), `vid_dbg_starts`, `vid_dbg_latch` (wait for the `0xF620` latch at the last start, `0xFFFF` = timed out, harmless), `vid_dbg_src_rate` (input rate × 100), `sdram_dbg_tap` / `sdram_dbg_win` / `sdram_dbg_pass[4]` (chosen read phase, `0xFF` = training failed and is retried at the next start; length of the passing run; pass bitmap).
+ 
+ **MS2130S HDMI input** (hdmirx.c): `hdmi_dbg_watch_hits` / `hdmi_dbg_watch_why` (times a running picture was blanked because the input changed between two polls, and the last reason: 1 no timing, 2 size, 3 colour format, 4 the source sent AVMUTE), `hdmi_dbg_poll_skip` (writable, bit n leaves out part n of the 10 Hz poll: 1 receiver, 2 colour space, 3 lock changes, 4 audio rate, 5 to 7 audio clock servo, 8 servo result and audio watchdog), `hdmi_dbg_rx_state` (`0` no clock, `1` waiting for timing, `2` locked), `hdmi_dbg_rx_clk` (`0xD1D6` after setup, low three bits 7 = locked), `hdmi_dbg_acquires` (link setups since boot; steady on a stable input), `hdmi_dbg_eq` (equalizer setting in use, `0` = default), `hdmi_dbg_link_err[3]` (character errors per lane in the last ~100 ms, `0xFFFF` = counter not running) and `hdmi_dbg_phy_err` (1 = a PHY transaction timed out in the last setup).
+ 
+diff --git a/docs/MS2130S.md b/docs/MS2130S.md
+index 572e256..cf928e6 100644
+--- a/docs/MS2130S.md
++++ b/docs/MS2130S.md
+@@ -518,7 +518,7 @@ of them with nonstop control requests. All six also had the right size and rate
+ from 2560×1080, 1440p60 and 2160p30. NO SIGNAL and back worked in four of them. USB 2.0 has them too, except
+ 2560×1080, and in YUY2 only 1280×800 (15 and 8 fps) and the three small ones (60 fps).
+ MJPEG 3840×2160 from 2560×1080 fills the frame (`PIPE_JBUF`, no bar). The configuration descriptor is now
+-2855 bytes of the 3072 there is room for.
++2915 bytes of the 3072 there is room for.
+ 
+ **1280×720 at 144 fps in YUY2 and 240 fps in NV12** (2026-12-26), also not in stock. No torn or lost frame from a
+ source at the same rate (577 and 900 frames), and YUY2 was pixel-exact. The EDID has no 720p mode above
+diff --git a/docs/registers.md b/docs/registers.md
+index 3429628..5851628 100644
+--- a/docs/registers.md
++++ b/docs/registers.md
+@@ -77,7 +77,7 @@ A low pin lights its LED; `P3.x = 0` makes `P2.x` an output. `P2.0`: a stream is
+   * `0xF860`..`0xF88F`: Isochronous IN EP `0x82` (phys EP 5) circular 3-TRB ring (`t0 -> 0xF000`, `t1 -> 0xF200`, `t2 -> LINK 0xF860`; `ISOCHRONOUS_FIRST|CSP|HWO`, `len=192`)
+   * `0xFA00`..`0xFAFF`: Event Buffer 0 (256 B = 64 × 4-byte events)
+   * `0xFB00`..`0xFB07`: EP0 SETUP 8-byte buffer
+-  * `0xF400`..`0xF7FF`: EP0 IN overflow buffer: the UVC configuration descriptors (1683 B SS / 1507 B HS) are sent as two chained CONTROL_DATA TRBs (`0xF800` = 1 KB at `0xFC00` with `CHN`, `0xF810` = the rest here with `LST|IOC`)
++  * `0xF400`..`0xF7FF`: EP0 IN overflow buffer: the UVC configuration descriptors (1743 B SS / 1507 B HS) are sent as two chained CONTROL_DATA TRBs (`0xF800` = 1 KB at `0xFC00` with `CHN`, `0xF810` = the rest here with `LST|IOC`)
+   * `0xFC00`..`0xFFFF`: EP0 control IN/OUT data buffer (1024 B)
+ * **Endpoint Resource & TX FIFO Allocation:**
+   * Issue `DEPSTARTCFG(XferRscIdx = 2)` **once** in `SET_CONFIGURATION` before configuring all non-EP0 endpoints: Bulk IN EP `0x83` (`phys_ep 7`, TX FIFO 1, gets `XferRscIdx 2`), Isoch IN EP `0x82` (`phys_ep 5`, TX FIFO 2, gets `XferRscIdx 3`) and the idle HID Interrupt IN EP `0x84` (`phys_ep 9`, TX FIFO 3, no event enables, never started, so every host poll is NAKed/NRDY). TX FIFOs 0–4 are sized by the boot ROM (`GTXFIFOSIZ0..4` at `0xC300` = `00000042 00420184 01C60103 02C90184 044D0103`).
+@@ -313,14 +313,14 @@ Both report framings are accepted. libusb clients send and read the 8 data bytes
+ 
+ | `0xA4` | Set+Get | *open-ms213x restart through the ROM's flash loader (protocol ≥ 19; on the MS2130S through a reset, see [MS2130S.md](MS2130S.md#start-a-new-image-without-a-replug)):* `A4 <go> 'L' 'D'` → `[A4, go, result]`. `go` = 0 only checks, `go` = 1 with `result` 0 starts it: the firmware leaves once the host has read this answer, the ROM loads the image in the flash again, and the card re-enumerates with the new firmware about half a second later (or as `534d:2130` when the ROM does not accept the image). Any other SET_REPORT before the answer is read calls it off. `result`: `0` ok, `1` not in this build (reserved: MS2130 and MS2131 builds have the op and never answer it), `2` not `'L' 'D'` or `go` > 1, `3` the flash does not start with `3C C3`, `4` the image in the flash has no hand-over catch (its code is shorter than `0xF6EB`, or CODE `0xF6E3`–`0xF6EA` is not `90 FF FF 74 01 F0 80 FE`): reloading it would hang the card, `5` `0xFF10` is not 2 (MS2130S: the flash header is not written back yet after a start, ask again). Hosts test status page 4 `d4` b2 before they send it. See [DEVELOPMENT.md](DEVELOPMENT.md#restart-through-the-roms-flash-loader) |
+ 
+-`0xA1` status pages (read by `tools/open_ms2130_ctl.c`, protocol version 22):
++`0xA1` status pages (read by `tools/open_ms2130_ctl.c`, protocol version 24):
+ 
+ | Page | Contents |
+ | :--- | :--- |
+ | `0` signal | `d0` flags: b0 HDMI locked, b1 +5V present (`0xE000` bits 27:24; on an MS2131 it reads 1 with no cable in, seen on boards `MS2131_V1.2_20230416` and `U166-C-V1_2`), b2 TMDS clock stable (`0xE09C` bit 17), b3 UVC streaming, b4 NO SIGNAL screen active, b5 USB SuperSpeed, b6 UAC streaming, b7 pillarbox or native. `d1..2` input width, `d3..4` input height (0 when not locked), `d5` AVI colorspace (`0` RGB, `1` 4:2:2, `2` 4:4:4, `3` 4:2:0) |
+ | `1` timing | `d0..3` input frame period in 24 MHz ticks (`0xE160`, `0` = unknown; fps = 24e6 / ticks), `d4..5` raw `0xE09C` TMDS rate (TMDS kHz = raw × 375 / 64) |
+ | `2` audio | `d0..3` detected HDMI ACR sample rate (Hz), `d4` UAC mute, `d5` UAC alt setting |
+-| `3` output | `d0` UVC format index (`1` YUY2, `2` MJPEG), `d1` frame size (*protocol ≥ 9:* `1` 1920×1080, `2` 1600×1200, `3` 1360×768, `4` 1280×1024, `5` 1280×960, `6` 1280×720, `7` 1024×768, `8` 800×600, `9` 720×576, `10` 720×480, `11` 640×480; *≥ 12:* `12` 640×360, `13` 384×216, `14` 320×240; *≥ 14:* `15` 2560×1440, and on the MS2130S `16` 3840×2160, `17` 4096×2160, `18` 2560×1080, `19` 1920×1200, `20` 1280×800), `d2..5` frame interval (100 ns) |
++| `3` output | `d0` UVC format index (`1` YUY2, `2` MJPEG), `d1` frame size (*protocol ≥ 9:* `1` 1920×1080, `2` 1600×1200, `3` 1360×768, `4` 1280×1024, `5` 1280×960, `6` 1280×720, `7` 1024×768, `8` 800×600, `9` 720×576, `10` 720×480, `11` 640×480; *≥ 12:* `12` 640×360, `13` 384×216, `14` 320×240; *≥ 14:* `15` 2560×1440, and on the MS2130S `16` 3840×2160, `17` 4096×2160, `18` 2560×1080, `19` 1920×1200, `20` 1280×800; *≥ 23:* `21` 1920×2206, `22` 1280×1470; *≥ 25:* on the MS2130S `23` and `24` in protocol 25 and 26 only, for trials), `d2..5` frame interval (100 ns) |
+ | `4` info | `d0` protocol version, `d1` page count, `d2` SPI flash UID valid, `d3` settings (b0 = low-latency single-buffer FRC; *protocol ≥ 20:* b1 = extreme), `d4` build (b0 = git tree dirty at build time, b1 = git ID valid; *protocol ≥ 19:* b2 = this build has the reload op `0xA4`) — *`d3`/`d4` protocol ≥ 4*. `d5` EDID (*protocol ≥ 6*): b0..1 live source (as `A3 00` `d2`), b2 saved EDID present, b3 HPD pulse in progress; *protocol ≥ 10:* b4 HPD policy on-stream, b5 HPD driven high now |
+ | `13` range | RGB quantization (*protocol ≥ 7*): `d0` AVI Q1:Q0 (`0` default, `1` limited, `2` full, `0xFF` = DVI, no AVI InfoFrame), `d1` AVI VIC, `d2` b0 = RGB input treated as full range (the CSC scales it to limited, `0xF039` bit 4), `d3` input bits per component (*protocol ≥ 13*: `8`, `10`, `12`, `16` from the GCP deep-colour mode) |
+ | `12` store | Persistent settings store (*protocol ≥ 5*): `d0` state (`0` disabled: flash < 128 KB or JEDEC ID unreadable, `1` empty: built-in defaults, `2` a record was loaded), `d1..2` records used of 256 in the current sector, `d3` saved low-latency, `d4` saved pillarbox (`0xFF` = not saved), `d5` JEDEC capacity byte (log2 bytes, `0x14` = 1 MB) |
+@@ -328,7 +328,8 @@ Both report framings are accepted. libusb clients send and read the 8 data bytes
+ | `15` fit | (*protocol ≥ 11*) `d0` input state for the committed output mode: `0` no signal, `1` live, `2` live fitted (stored narrower), `3` OUT OF RANGE (unsupported size), `4` OUT OF RANGE (over the SDRAM budget); `d1` b0 fit policy on, b1 OUT OF RANGE screen shown (page 0 b4 is set for both CPU-drawn screens), b2 a TMDS clock but no frames (e.g. a source above 340 MHz); `d2..3` stored SDRAM width; `d4..5` unfitted SDRAM load (Mpx/s, `0` = unknown). Recomputed when the input, the fit setting or the stream changes |
+ | `16` rawin | (*protocol ≥ 11*) `d0..1` / `d2..3` raw detected active width / height (also for sizes page 0 rejects), `d4..5` input `Htotal` (*protocol ≥ 13*: in pixels, also for deep colour; before, in TMDS clocks) |
+ | `17` link | (*protocol ≥ 17*) `d0..1` / `d2..3` / `d4..5` TMDS errors on channel 0 / 1 / 2 since the last DMI reset (`0xE824` / `0xE828`, bits 14:0; `0x7FFF` = that many or more, `0xFFFF` = no valid count). The counters need bit 4 of `0xE800` set and are restarted by the DMI reset pulse (bit 15) |
+-| `18` layout | (*protocol ≥ 22*) `d0..1` / `d2..3` width / height of the picture in the UVC frame as last programmed, `d4` b0 = it sits at (0, 0) (native; else centred), b1 = 1:1 (no scaling, every input pixel is one output pixel), `d5` layout setting (`0` stretch, `1` pillarbox, `2` native). All 0 on the MS2130S |
++| `18` layout | (*protocol ≥ 22*) `d0..1` / `d2..3` width / height of the picture in the UVC frame as last programmed, `d4` b0 = it sits at (0, 0) (native; else centred), b1 = 1:1 (no scaling, every input pixel is one output pixel), `d5` layout setting (`0` stretch, `1` pillarbox, `2` native). On the MS2130S from protocol 25 on, before that all 0 |
++| `19` sync | (*protocol ≥ 24*) counters that wrap at 256: `d0` jumps of the output to another phase (each can cost a frame), `d1` frames that ignored a doubtful phase, `d2` input VSYNCs seen, `d3` output VSYNCs seen, `d4` USB frames sent (`0xF1AC`), `d5` output VSYNCs seen late. `d2` and `d3` only count while the output is synced to the input. All 0 on the MS2130S |
+ | `11` build | `d0..3` first 8 hex digits of the git commit as a LE u32 (`6bff1cea` → `EA 1C FF 6B`), `d4..5` git commit count. `tools/gen_version.py` writes the same values to `build/fw_version.h`, which `ms2130_reg vidstat <build>` compares against — *protocol ≥ 4* |
+ | `7` mjpeg | `d0..2` last sampled encoded frame size, `d3..5` mean of the last ~1 s of 10 Hz samples (bytes, 24-bit; `0` unless the live hardware MJPEG path is streaming) — *protocol ≥ 2* |
+ | `8` out timing | `d0` live `0xF006` divider, `d1..2` htot, `d3..4` vtot, `d5` b0 = hardware path live; output fps = 480 MHz / (div + 1) / (htot × vtot) — *protocol ≥ 2* |
+diff --git a/src/dwc3.h b/src/dwc3.h
+index debdcc4..f829a15 100644
+--- a/src/dwc3.h
++++ b/src/dwc3.h
+@@ -92,7 +92,7 @@
+ #endif
+ /* EP0 IN overflow, up to 0xF7FF: chained 2nd data TRB */
+ #ifdef BOARD_MS2130S
+-#define DWC3_DMA_EP0_DATA2  0xF000u  /* 2 KB: four formats take 2855 B in all */
++#define DWC3_DMA_EP0_DATA2  0xF000u  /* 2 KB: four formats take 2915 B in all */
+ #else
+ #define DWC3_DMA_EP0_DATA2  0xF400u  /* 1 KB */
+ #endif
+diff --git a/src/edid_ntm3d.h b/src/edid_ntm3d.h
+new file mode 100644
+index 0000000..6655f13
+--- /dev/null
++++ b/src/edid_ntm3d.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: MIT */
++/*
++ * The EDID of 3DConsoleBridge (NTM3D_edid.bin, monitor name "NTM-3D"), byte for byte: HDMI 1.4 3D with frame
++ * packing, top-and-bottom and side-by-side. Built in on the MS2130 and the MS2130S. The zeros at the end and the
++ * last checksum are not stored: hdmirx_load_edid() supplies both.
++ */
++static const __code uint8_t open_ms2130_edid[] = {
++    0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x04, 0x72, 0xB9, 0x02, 0x01, 0x00, 0x00, 0x00,
++    0x01, 0x1D, 0x01, 0x04, 0x82, 0x35, 0x1E, 0x78, 0x2A, 0xD9, 0xB0, 0xA3, 0x57, 0x49, 0x9C, 0x25,
++    0x11, 0x49, 0x4B, 0x21, 0x08, 0x00, 0x71, 0x40, 0x81, 0xC0, 0x81, 0x00, 0x81, 0x40, 0x81, 0x80,
++    0x95, 0x00, 0xA9, 0xC0, 0xB3, 0x00, 0x08, 0xE8, 0x00, 0x30, 0xF2, 0x70, 0x5A, 0x80, 0xB0, 0x58,
++    0x8A, 0x00, 0x80, 0x88, 0x42, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0xFD, 0x00, 0x17, 0x55, 0x1E,
++    0x64, 0x1E, 0x04, 0x10, 0x00, 0x00, 0x00, 0x08, 0x20, 0x01, 0x00, 0x00, 0x00, 0xF7, 0x00, 0x00,
++    0x00, 0x40, 0xC6, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFC,
++    0x00, 0x4E, 0x54, 0x4D, 0x2D, 0x33, 0x44, 0x0A, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x01, 0xDA,
++    0x02, 0x03, 0x58, 0xF1, 0x5B, 0x01, 0x02, 0x03, 0x04, 0x11, 0x12, 0x13, 0x1F, 0x20, 0x21, 0x22,
++    0x3C, 0x3D, 0x3E, 0x90, 0x5F, 0x64, 0x3F, 0x40, 0x62, 0x63, 0x5D, 0x5E, 0x61, 0x66, 0x65, 0x60,
++    0x23, 0x09, 0x07, 0x07, 0x76, 0x03, 0x0C, 0x00, 0x10, 0x00, 0xB8, 0x3C, 0x20, 0xC0, 0x86, 0x01,
++    0x02, 0x03, 0x04, 0x01, 0x4F, 0x00, 0xFC, 0x08, 0x10, 0x18, 0x10, 0xE5, 0x0E, 0x61, 0x60, 0x66,
++    0x65, 0xE3, 0x05, 0x40, 0x00, 0xE2, 0x00, 0xCF, 0xE3, 0x06, 0x0D, 0x01, 0xEB, 0x01, 0x46, 0xD0,
++    0x00, 0x45, 0x0B, 0x90, 0x86, 0x60, 0x76, 0x8F, 0x01, 0x1D, 0x00, 0x72, 0x51, 0xD0, 0x1E, 0x20,
++    0x6E, 0x28, 0x55, 0x00, 0xC4, 0x8E, 0x21, 0x00, 0x00, 0x1E,
++};
+diff --git a/src/genlock.c b/src/genlock.c
+index 7c57429..8068053 100644
+--- a/src/genlock.c
++++ b/src/genlock.c
+@@ -52,6 +52,7 @@ __bit low_retime;  /* the latency setting changed the timing of a running <= 108
+  * are not used (nominal vtot until the next one).
+  */
+ __xdata uint8_t  gl_dbg_on = 1u;          /* 0 = off: the output free-runs at nominal vtot */
++__xdata uint8_t  gl_dbg_doubts;      /* frames that kept their length although the phase looked wrong (wrap-around) */
+ __xdata uint8_t  gl_dbg_max = 16u;        /* most lines a frame gets longer in one proportional step */
+ __xdata uint8_t  gl_dbg_settle = 2u;      /* frames without corrections after a jump */
+ __xdata uint8_t  gl_dbg_jumps;       /* one-frame corrections (wrap-around) */
+@@ -1005,6 +1006,31 @@ static int16_t gl_cadence(void) {
+     return goal;
+ }
+ 
++#ifndef BOARD_MS2131                         /* no room for it there */
++/*
++ * 1080p frame packing (more than 1080 lines, at the input's rate): one input event at a wrong time made the
++ * output jump, and the way back cost a whole frame. The output runs at the input's rate, so its phase hardly moves on its own.
++ * An output that looks too early has to look so GL_SURE times in a row. A late one catches up in small steps: the read is whole
++ * up to one input period behind the write. Returns 1 = leave this frame as it is
++ */
++#define GL_SURE      8u
++#define GL_PACKED    (vid_dbg_frc_big && match_gl && match_n == 1u && !match_cad && cur_out_w <= 1920u)
++static __xdata uint8_t gl_wrong;
++static uint8_t gl_doubt(int16_t corr) {
++    if (gl_first || corr >= -(int16_t)gl_dbg_max) {
++        gl_wrong = 0u;
++        return 0u;
++    }
++    if (++gl_wrong >= GL_SURE) {
++        gl_wrong = 0u;
++        gl_first = 1u;
++        return 0u;
++    }
++    gl_dbg_doubts++;
++    return 1u;
++}
++#endif
++
+ static void gl_on_output(void) {
+     int16_t corr = 0, room;
+     if (gl_dbg_state == 2u && gl_age >= GL_AGE_MAX) {
+@@ -1017,6 +1043,11 @@ static void gl_on_output(void) {
+         /* gl_slot is 0 while match_cad is new and gl_setup() hasn't run for it: an input re-check can come in between */
+         corr = gl_error((match_cad && gl_slot) ? gl_cadence() : gl_dbg_tgt);
+         if (GL_BIG) rd_check(corr);
++#ifndef BOARD_MS2131
++        if (GL_PACKED) {
++            if (gl_doubt(corr)) corr = 0;
++        } else
++#endif
+         if (vid_dbg_frc_big && !gl_first && !par_slide && (corr < -(int16_t)gl_dbg_max
+             || (match_n == 1u && gl_e > (int16_t)(gl_p >> 2) && (int16_t)(gl_e - gl_last) > (int16_t)MS(2u)))) {
+             gl_first = 1u;                   /* the whole error at once */
+diff --git a/src/hdmirx.c b/src/hdmirx.c
+index 05b9ca7..f6393ef 100644
+--- a/src/hdmirx.c
++++ b/src/hdmirx.c
+@@ -18,6 +18,9 @@
+ #include "codec.h"
+ #endif
+ 
++#if !defined(BOARD_MS2131) && !defined(BOARD_MS2131S)
++#include "edid_ntm3d.h"
++#else
+ /*
+  * Clean open-source 256-byte EDID 1.3 + CEA-861 Extension:
+  *   - Preferred DTD: 1920x1080 @ 60 Hz (148.50 MHz)
+@@ -116,6 +119,7 @@ static const __code uint8_t open_ms2130_edid[] = {
+     /* Not stored: padding to 127 bytes (29 bytes of 0) + checksum. hdmirx_load_edid() supplies both. */
+ #endif
+ };
++#endif
+ 
+ void dwc_hdmi_write32(uint16_t addr, uint32_t val) {
+     XREG32(addr) = val;     /* the last (high) byte writes the word */
+@@ -783,7 +787,7 @@ uint8_t hdmirx_get_input_size(__xdata uint16_t *w, __xdata uint16_t *h) {
+ #else
+     if (hdmi_dbg_no_frames) return 0u;
+ #endif
+-    if (!hdmi_locked || iw < 320u || iw > 4096u || ih < 240u || ih > 2160u) {
++    if (!hdmi_locked || iw < 320u || iw > 4096u || ih < 240u || ih > 2205u) {
+         return 0u;
+     }
+     *w = iw;
+diff --git a/src/hid_cmd.c b/src/hid_cmd.c
+index e0fbbb1..d39d07e 100644
+--- a/src/hid_cmd.c
++++ b/src/hid_cmd.c
+@@ -80,9 +80,13 @@ __bit hid_reload_now;
+  * 19: HID_OP_RELOAD; page 4 d4 b2 = this build can restart through the ROM's flash loader (hosts test the bit)
+  * 20: fast USB bus clock (HID_CFG_FAST_USB; page 9 d4), HID_CFG_LOW_LATENCY = 2 (page 4 d3 b1)
+  * 21: 2560x1440 at 60 fps: 273 MHz SDRAM clock (page 9 d3 b2..0 = 4), 309 MHz USB bus clock (d4 = 2)
+- * 22: HID_CFG_PILLARBOX = 2 native (MS2130/MS2131), page 18 (where the picture is in the UVC frame) */
+-#define HID_STATUS_PROTO_VER    22u
+-#define HID_STATUS_NUM_PAGES    19u
++ * 22: HID_CFG_PILLARBOX = 2 native (MS2130/MS2131), page 18 (where the picture is in the UVC frame)
++ * 23: page 3 frame size 21 = 1920x2206, 22 = 1280x1470 (frame packing)
++ * 24: page 19 (frame counters)
++ * 25: page 18 also on the MS2130S, page 3 frame sizes above 22 only in 25 and 26
++ * 28: 27 was 1:1 for 1920x2206 on the MS2130S, a trial */
++#define HID_STATUS_PROTO_VER    28u
++#define HID_STATUS_NUM_PAGES    20u
+ #define HID_BUILD_RELOAD        0x04u  /* page 4 d4 b2 */
+ 
+ /*
+@@ -125,7 +129,8 @@ static void put_le24(__xdata uint8_t *p, uint32_t v) {
+  *   1 timing : d0..3 input frame period (24 MHz ticks, 0 = unknown), d4..5 raw CKM TMDS rate
+  *   2 audio  : d0..3 detected HDMI sample rate (Hz), d4 UAC mute, d5 UAC alt setting
+  *   3 output : d0 UVC format index (1 YUY2, 2 MJPEG, MS2130S also 3 NV12, 4 RGB24), d1 frame size
+- *              (1..15 = the MS2130's MJPEG bFrameIndex, 16 = 3840x2160, 17 = 4096x2160), d2..5
++ *              (1..15 = the MS2130's MJPEG bFrameIndex, 16 = 3840x2160, 17 = 4096x2160,
++ *              21 = 1920x2206, 22 = 1280x1470), d2..5
+  *              interval (100 ns)
+  *   4 info   : d0 protocol version, d1 page count, d2 flash UID valid,
+  *              d3 settings (b0 low-latency single-buffer FRC), d4 build (b0 git dirty, b1 git ID valid,
+@@ -155,7 +160,11 @@ static void put_le24(__xdata uint8_t *p, uint32_t v) {
+  *  17 links  : (protocol >= 17) TMDS errors per channel
+  *  18 layout : (protocol >= 22) d0..1 / d2..3 width / height of the picture in the UVC frame, d4 b0 it sits
+  *              at (0, 0) (else centred), b1 1:1 (every input pixel is one output pixel), d5 layout setting
+- *              (VID_ASPECT_*). As last programmed; all 0 on the MS2130S.
++ *              (VID_ASPECT_*). As last programmed; the MS2130S has it from protocol 25 on.
++ *  19 sync   : (protocol >= 24) counters that wrap at 256: d0 jumps of the output to another phase (each can cost a
++ *              frame), d1 frames that ignored a doubtful phase, d2 input VSYNCs seen, d3 output VSYNCs seen, d4 USB
++ *              frames sent, d5 output VSYNCs seen late. d2, d3 only count while the output is synced to the input.
++ *              All 0 on the MS2130S.
+  * Firmware without this op never writes 0xA1 into the response, so hosts detect support by
+  * checking resp[0] == 0xA1 && resp[1] == page.
+  */
+@@ -283,7 +292,21 @@ static void hid_fill_status(uint8_t page) {
+             LE16(&d[0]) = vid_dbg_disp_w;
+             LE16(&d[2]) = vid_dbg_disp_h;
+             d[4] = vid_dbg_layout;
++#else
++            LE16(&d[0]) = video_get_disp_w();
++            LE16(&d[2]) = video_get_disp_h();
++            d[4] = video_get_layout();
++#endif
+             d[5] = uvc_get_pillarbox();
++            break;
++        case 19u:
++#ifndef BOARD_MS2130S
++            d[0] = gl_dbg_jumps;
++            d[1] = gl_dbg_doubts;
++            d[2] = gl_dbg_in_ev;
++            d[3] = gl_dbg_out_ev;
++            d[4] = XREG(REG_USB_FRAME);
++            d[5] = gl_dbg_late_out;
+ #endif
+             break;
+         default:
+diff --git a/src/uvc.c b/src/uvc.c
+index 9c6a09b..187835b 100644
+--- a/src/uvc.c
++++ b/src/uvc.c
+@@ -61,18 +61,21 @@
+  * and Pi 3 / Zero 2 W hosts are USB 2.0 only; all fit High-Speed YUY2 at 60 fps):
+  *  12 640x360   13 384x216   14 320x240
+  * and 15 2560x1440 (MJPEG at both speeds, YUY2 at SuperSpeed only: 221 MB/s at 30 fps, 442 at 60).
+- * Every size is a whole number of 16x8 MJPEG MCUs (480x270 isn't: 270 / 8 = 33.75).
++ * Every size up to there is a whole number of 16x8 MJPEG MCUs (480x270 isn't: 270 / 8 = 33.75).
++ * SuperSpeed YUY2 only, HDMI 1.4 frame packing as it comes in: left eye, blank lines, right eye. One black line
++ * at the end of the first, because Media Foundation has failed with odd heights
++ *  16 1920x2206 (1080 + 45 + 1080 + 1) at 24 fps, 203 MB/s    17 1280x1470 (720 + 30 + 720) at 60, 226 MB/s
+  * The rate lists are the only per-speed difference. Any listed interval is honoured (see
+  * video_compute_matched_timing), so the first (fastest) rate is the default.
+  */
+ #ifdef BOARD_MS2130S
+ #define UVC_FORMATS 4u       /* + NV12 and RGB24, as stock */
+-#define UVC_FRAMES_MAX 20u
++#define UVC_FRAMES_MAX 21u
+ #else
+ #define UVC_FORMATS 2u
+ #define UVC_FRAMES_NUM 14u   /* + 2560x1440 (15) where listed */
+ #define UVC_FRAMES_MJPEG (UVC_FRAMES_NUM + 1u)
+-#define UVC_FRAMES_MAX UVC_FRAMES_MJPEG
++#define UVC_FRAMES_MAX (UVC_FRAMES_MJPEG + 2u)     /* + frame packing in YUY2 at SuperSpeed */
+ #endif
+ 
+ #ifndef BOARD_MS2130S
+@@ -108,6 +111,8 @@ static const __code uint8_t frame_size[15][2] = {
+ #define RL_HS50 31u
+ #define RL_HS60 36u
+ #define RL_1440Y 41u
++#define RL_FP24 48u
++#define RL_FP60 50u
+ static const __code uint8_t rate_lists[] = {
+     5, 60, 50, 30, 20, 10,          /* RL_5R */
+     4, 30, 25, 20, 15,              /* RL_1440 */
+@@ -118,7 +123,9 @@ static const __code uint8_t rate_lists[] = {
+     3, 30, 20, 10,                  /* RL_HS30 */
+     4, 50, 25, 20, 10,              /* RL_HS50 */
+     4, 60, 30, 20, 10,              /* RL_HS60 */
+-    6, 60, 50, 30, 25, 20, 15       /* RL_1440Y */
++    6, 60, 50, 30, 25, 20, 15,      /* RL_1440Y */
++    1, 24,                          /* RL_FP24 */
++    1, 60                           /* RL_FP60 */
+ };
+ /* High-Speed YUY2, bFrameIndex 1..14 (no 2560x1440: 221 MB/s at 30 fps) */
+ static const __code uint8_t hs_yuy2_rates[UVC_FRAMES_NUM] = {
+@@ -130,11 +137,12 @@ static const __code uint8_t hs_yuy2_rates[UVC_FRAMES_NUM] = {
+  * MS2130S: everything the stock firmware lists (4 formats, 7 to 8 sizes, 25 to 240 fps), and in
+  * YUY2 and MJPEG also this firmware's other sizes and its 20 and 10 fps.
+  */
+-#define FRAME_SIZES 20u
++#define FRAME_SIZES 22u
+ static const __code uint16_t frame_size[FRAME_SIZES][2] = {
+     {1920u, 1080u}, {1600u, 1200u}, {1360u, 768u}, {1280u, 1024u}, {1280u, 960u}, {1280u, 720u}, {1024u, 768u},
+     { 800u,  600u}, { 720u,  576u}, { 720u, 480u}, { 640u,  480u}, {2560u, 1440u}, {3840u, 2160u}, {4096u, 2160u},
+-    {2560u, 1080u}, {1920u, 1200u}, {1280u, 800u}, {640u, 360u}, {384u, 216u}, {320u, 240u}
++    {2560u, 1080u}, {1920u, 1200u}, {1280u, 800u}, {640u, 360u}, {384u, 216u}, {320u, 240u},
++    {1920u, 2206u}, {1280u, 1470u}      /* HDMI 1.4 frame packing */
+ };
+ /* Rate lists as above. The default is 60 fps where listed, else the first */
+ #define RL_6     0u
+@@ -152,6 +160,8 @@ static const __code uint16_t frame_size[FRAME_SIZES][2] = {
+ #define RL_HS15 68u
+ #define RL_HS10 71u
+ #define RL_N240 74u
++#define RL_FP24 82u
++#define RL_FP60 84u
+ static const __code uint8_t rate_lists[] = {
+     6, 60, 50, 30, 25, 20, 10,                  /* RL_6 */
+     9, 240, 144, 120, 60, 50, 30, 25, 20, 10,   /* RL_240 */
+@@ -167,12 +177,14 @@ static const __code uint8_t rate_lists[] = {
+     2, 20, 10,                                  /* RL_HS20 */
+     2, 15, 8,                                   /* RL_HS15 */
+     2, 10, 5,                                   /* RL_HS10 */
+-    7, 240, 144, 120, 60, 50, 30, 25            /* RL_N240 */
++    7, 240, 144, 120, 60, 50, 30, 25,           /* RL_N240 */
++    1, 24,                                      /* RL_FP24 */
++    1, 60                                       /* RL_FP60 */
+ };
+ /* Per speed and format: the number of frames, then frame_size index and rate list of each */
+-static const __code uint8_t frames_ss_yuy2[] = { 19,
++static const __code uint8_t frames_ss_yuy2[] = { 21,
+     0, RL_6, 1, RL_6, 2, RL_6, 3, RL_6, 4, RL_6, 5, RL_Y144, 6, RL_6, 7, RL_6, 8, RL_6, 9, RL_6, 10, RL_6,
+-    11, RL_3, 12, RL_2, 14, RL_6, 15, RL_6, 16, RL_6, 17, RL_6, 18, RL_6, 19, RL_6 };
++    11, RL_3, 12, RL_2, 14, RL_6, 15, RL_6, 16, RL_6, 17, RL_6, 18, RL_6, 19, RL_6, 20, RL_FP24, 21, RL_FP60 };
+ static const __code uint8_t frames_ss_mjpeg[] = { 20,
+     0, RL_240, 1, RL_6, 2, RL_6, 3, RL_6, 4, RL_6, 5, RL_240, 6, RL_6, 7, RL_6, 8, RL_6, 9, RL_6, 10, RL_6,
+     11, RL_144, 12, RL_4, 13, RL_4, 14, RL_6, 15, RL_6, 16, RL_6, 17, RL_6, 18, RL_6, 19, RL_6 };
+@@ -211,10 +223,10 @@ static const __code uint8_t * const __code frame_lists[2][4] = {
+ /* VS class-specific totals (wTotalLength of VS_INPUT_HEADER): header, YUY2 format + frames
+  * + colour, MJPEG format + frames + colour */
+ #ifdef BOARD_MS2130S
+-#define UVC_VS_SS_TOTAL (17u + 3u * 27u + 11u + 4u * 6u + 930u + 1008u + 302u + 248u)  /* 2621 */
++#define UVC_VS_SS_TOTAL (17u + 3u * 27u + 11u + 4u * 6u + 990u + 1008u + 302u + 248u)  /* 2681 */
+ #define UVC_VS_HS_TOTAL (17u + 3u * 27u + 11u + 4u * 6u + 610u + 800u + 160u + 102u)  /* 1805 */
+ #else
+-#define UVC_VS_SS_TOTAL (15u + 27u + 698u + 6u + 11u + 686u + 6u)  /* 1449 */
++#define UVC_VS_SS_TOTAL (15u + 27u + 758u + 6u + 11u + 686u + 6u)  /* 1509 */
+ #define UVC_VS_HS_TOTAL (15u + 27u + 540u + 6u + 11u + 686u + 6u)  /* 1291 */
+ #endif
+ 
+@@ -326,7 +338,20 @@ static uint8_t uvc_frame(uint8_t fmt, uint8_t fidx) {
+     fr_w = frame_size[i][0];
+     fr_h = frame_size[i][1];
+ #else
+-    if ((uint8_t)(fmt - 1u) >= UVC_FORMATS || i >= UVC_FRAMES_MJPEG) return 0u;
++    if ((uint8_t)(fmt - 1u) >= UVC_FORMATS || i >= UVC_FRAMES_MAX) return 0u;
++    if (i >= UVC_FRAMES_MJPEG) {             /* frame packing: 2206 and 1470 lines don't fit frame_size[] */
++        if (fmt != 1u || !usb_hid_is_superspeed()) return 0u;
++        fr_rl = RL_FP24;
++        fr_w = 1920u;
++        fr_h = 2206u;
++        if (i != UVC_FRAMES_MJPEG) {
++            fr_rl = RL_FP60;
++            fr_w = 1280u;
++            fr_h = 1470u;
++        }
++        fr_px = (uint32_t)fr_w * fr_h;
++        return 1u;
++    }
+     if (fmt == 1u && !usb_hid_is_superspeed()) {
+         if (i == UVC_FRAMES_NUM) return 0u;
+         fr_rl = hs_yuy2_rates[i];
+@@ -422,7 +447,7 @@ void uvc_put_config(void) {
+         put_frames(f, mjpeg ? 0x07u : 0x05u);
+     }
+ #else
+-    ep0_put(ss ? UVC_FRAMES_MJPEG : UVC_FRAMES_NUM);
++    ep0_put(ss ? UVC_FRAMES_MAX : UVC_FRAMES_NUM);
+     ep0_put_bytes(cfg_yuy2_tail, sizeof(cfg_yuy2_tail));
+     put_frames(1u, 0x05u);
+     ep0_put_bytes(cfg_mjpeg, sizeof(cfg_mjpeg));
+@@ -506,15 +531,16 @@ static uint8_t pu_find(uint8_t cs) {
+ 
+ uint8_t uvc_get_size_id(void) {
+ #ifdef BOARD_MS2130S
+-    /* The first 11 of frame_size[] have the MS2130's numbers, then 15 to 20. Its small sizes are 12 to 14 */
++    /* The first 11 of frame_size[] have the MS2130's numbers, then 15 to 20. Its small sizes are 12 to 14, and
++     * frame packing is 21 and 22 on both */
+     uint8_t i;
+     if (!uvc_frame(uvc_state.format_index, uvc_state.frame_index)) return 1u;
+     for (i = 0u; i < FRAME_SIZES - 1u; i++) {
+         if (frame_size[i][0] == fr_w && frame_size[i][1] == fr_h) break;
+     }
+-    return (i < 11u) ? i + 1u : (i < 17u) ? i + 4u : i - 5u;
++    return (i < 11u || i >= 20u) ? i + 1u : (i < 17u) ? i + 4u : i - 5u;
+ #else
+-    return uvc_state.frame_index;
++    return (uvc_state.frame_index > UVC_FRAMES_MJPEG) ? uvc_state.frame_index + 5u : uvc_state.frame_index;
+ #endif
+ }
+ 
+diff --git a/src/uvc.h b/src/uvc.h
+index 4947c40..eb1bffd 100644
+--- a/src/uvc.h
++++ b/src/uvc.h
+@@ -53,10 +53,10 @@
+ /* USB 3.0 & USB 2.0 Config Descriptor total lengths (UVC IF 0..1 + UAC IF 2..3 + HID IF 4).
+  * Both exceed the 1 KB EP0 buffer: usb_hid.c sends them with a chained second TRB. */
+ #ifdef BOARD_MS2130S
+-#define UVC_CFG_SS_LEN 2855u
++#define UVC_CFG_SS_LEN 2915u
+ #define UVC_CFG_HS_LEN 2021u
+ #else
+-#define UVC_CFG_SS_LEN 1683u
++#define UVC_CFG_SS_LEN 1743u
+ #define UVC_CFG_HS_LEN 1507u
+ #endif
+ #define HID_REPORT_DESC_LEN 23u
+diff --git a/src/video.h b/src/video.h
+index 0a4f571..fe2666a 100644
+--- a/src/video.h
++++ b/src/video.h
+@@ -103,7 +103,7 @@ uint8_t  video_is_live(void);        /* 1 while the hardware 0xF120 path is stre
+ #define VID_IN_NO_SIGNAL  0u  /* HDMI not locked */
+ #define VID_IN_LIVE       1u
+ #define VID_IN_FITTED     2u  /* live, stored narrower in SDRAM to fit the bandwidth budget */
+-#define VID_IN_OOR_SIZE   3u  /* OUT OF RANGE: input size outside 320..4096 x 240..2160 */
++#define VID_IN_OOR_SIZE   3u  /* OUT OF RANGE: input size outside 320..4096 x 240..2205 */
+ #define VID_IN_OOR_BW     4u  /* OUT OF RANGE: over the SDRAM budget (fitting off or impossible) */
+ uint8_t  video_check_input(uint16_t out_w, uint16_t out_h, uint32_t frame_interval_100ns, uint8_t fmt);
+ uint8_t  video_get_input_state(void); /* last computed VID_IN_* (NO_SIGNAL while unlocked) */
+@@ -113,6 +113,9 @@ void     video_set_fit(uint8_t enabled); /* 1 = fit over-budget inputs (default)
+ uint16_t video_get_htot(void);
+ uint16_t video_get_vtot(void);
+ uint16_t video_get_mem_w(void);
++uint16_t video_get_disp_w(void);
++uint16_t video_get_disp_h(void);
++uint8_t  video_get_layout(void);
+ /* What its video driver doesn't have */
+ #define video_get_pclk_div()    0u
+ #define video_get_sdram_load()  0u
+@@ -140,6 +143,7 @@ extern __xdata uint8_t  big_60_off;                 /* 1 = the USB host can't ta
+ #define video_get_sdram_load() (vid_dbg_load)       /* its unfitted SDRAM load, Mpx/s (0 = unknown) */
+ /* The picture as the scaler last placed it: its size in the UVC frame, and VID_LAYOUT_* */
+ extern __xdata uint16_t vid_dbg_disp_w, vid_dbg_disp_h;
++extern __xdata uint8_t  gl_dbg_jumps, gl_dbg_doubts, gl_dbg_in_ev, gl_dbg_out_ev, gl_dbg_late_out;   /* status page 19 */
+ extern __xdata uint8_t  vid_dbg_layout;
+ #define VID_LAYOUT_TOP_LEFT 0x01u                   /* at (0, 0), else centred */
+ #define VID_LAYOUT_1TO1     0x02u                   /* every input pixel is one output pixel */
+diff --git a/src/video_s.c b/src/video_s.c
+index d14b8c3..cafaace 100644
+--- a/src/video_s.c
++++ b/src/video_s.c
+@@ -84,9 +84,11 @@ static const __code vmode_t vmodes[] = {
+     {3840u, 2160u, 4360u, 2250u, 100u, 82u,  10u, 5u}, {4096u, 2160u, 4360u, 2250u, 100u, 82u,  10u, 5u},
+     {2560u, 1080u, 3000u, 1125u, 100u, 20u,  10u, 5u}, {1920u, 1200u, 2200u, 1250u,  96u, 20u,  44u, 5u},
+     {1280u,  800u, 1650u,  835u, 130u, 15u,  40u, 5u}, { 640u,  360u,  800u,  525u,  64u, 20u,  96u, 2u},
+-    { 384u,  216u,  800u,  525u,  64u, 20u,  96u, 2u}, { 320u,  240u,  800u,  525u,  64u, 20u,  96u, 2u}
++    { 384u,  216u,  800u,  525u,  64u, 20u,  96u, 2u}, { 320u,  240u,  800u,  525u,  64u, 20u,  96u, 2u},
++    {1920u, 2206u, 2750u, 2250u,  96u, 38u,  44u, 5u}, {1280u, 1470u, 1650u, 1500u, 130u, 24u,  40u, 5u}
+ };
+ #define VMODES ((uint8_t)(sizeof(vmodes) / sizeof(vmodes[0])))
++#define VMODES_FP 2u     /* the last ones: HDMI 1.4 frame packing, YUY2 only */
+ 
+ static void set8(uint16_t a, uint8_t m) { XREG(a) |= m; }
+ static void clr8(uint16_t a, uint8_t m) { XREG(a) &= (uint8_t)~m; }
+@@ -318,6 +320,9 @@ static uint16_t input_rate(void) {
+ #define SDRAM_BYTES   700000000uL
+ /* The same for 1280x720 in YUY2, as frames in and out per second: 240 in and 144 out tore */
+ #define SDRAM_720P_RATES 379u
++/* The buffer is read with an 11-bit line number: line 2048 + n of a taller one is line n again (seen with
++ * 1080p frame packing, 2205 lines). 2 less, as on the MS2130 */
++#define SDRAM_LINES  2046u
+ 
+ /* One buffer has 4 MiB, each half of the tear-free pair 8 MiB. A larger frame ran into the next
+  * (1920x1080 RGB24 from 4K30: two pictures, split at 4 of its 6 MB) */
+@@ -361,6 +366,10 @@ static void aspect_div(uint16_t full) {
+ static void aspect_size(void) {
+     want_w = vmodes[cur_mode].w;
+     want_h = vmodes[cur_mode].h;
++    if (want_h == in_full_h + 1u) {     /* 1080p frame packing, 2205 lines in 2206: not stretched, the last one is black */
++        want_h = in_full_h;
++        return;
++    }
+     if (!aspect_on || !in_full_h || out_fmt == VID_FMT_NV12) return;
+     as_n = in_full_w;
+     as_m = want_h;
+@@ -380,9 +389,9 @@ static void aspect_size(void) {
+     }
+ }
+ 
+-/* 1 = a size the output timing table knows: PIPE_JBUF needs the timing of a standard input */
++/* 1 = a size the output timing table knows: PIPE_JBUF needs the timing of a standard input (not tried with frame packing) */
+ static uint8_t is_standard(uint16_t w, uint16_t h) {
+-    for (uint8_t i = 0u; i < VMODES; i++) {
++    for (uint8_t i = 0u; i < VMODES - VMODES_FP; i++) {
+         if (vmodes[i].w == w && vmodes[i].h == h) return 1u;
+     }
+     return 0u;
+@@ -574,7 +583,8 @@ static void pipeline_configure(uint16_t out_w, uint16_t out_h, uint8_t fps) {
+     } else if (vid_dbg_mode & (PIPE_ONE | PIPE_TWO | PIPE_NV12)) {
+         /* Larger frames are stored smaller and enlarged at the output. Stock's limit is 1920x1080,
+          * and 1280x720 for RGB24; more is possible where the SDRAM keeps up */
+-        if (out_fmt == VID_FMT_NV12 || mem_w > 2560u || mem_h > 1440u
++        mem_h = min16(mem_h, SDRAM_LINES);
++        if (out_fmt == VID_FMT_NV12 || mem_w > 2560u || (mem_h > 1440u && (mem_w > 1920u || out_fmt != VID_FMT_YUY2))
+             || too_large(mem_w, mem_h, bpp, fps)) {
+             mem_w = min16(mem_w, 1920u);
+             mem_h = min16(mem_h, 1080u);
+@@ -777,6 +787,10 @@ static void timing_configure(const __code vmode_t *m, uint8_t fps) {
+     if (vid_dbg_mode & (PIPE_ONE | PIPE_TWO)) {
+         rate += 1uL + (rate >> ((vid_dbg_mode == PIPE_TWO
+                                  && vid_dbg_src_rate <= (uint16_t)fps * 101u) ? 6 : 11));
++        /* An output frame starts with the first active line of the input and reads the buffer that line goes to. Frame
++         * packing has hardly any blank lines, so at 1.6 % (and 20 lines above the picture) it overtook the input: on a card
++         * the lines from about 2130 on were old ones. 1.2 % and more lines above keep it behind (tests/video_s_test.c). */
++        if (cur_mode >= VMODES - VMODES_FP && vid_dbg_mode == PIPE_TWO && same_rate(fps)) rate -= rate >> 8;
+         /* MJPEG: see jpeg_fits_buffer(). 4K60 from an input that PIPE_FIT can't take (1080p120) has
+          * fewer frames. Stock stops at 200 MHz: 44 fps at 1440p60, 20 at 4K30 */
+         if (out_fmt == VID_FMT_MJPEG && rate > 300000uL) rate = 300000uL;
+@@ -1045,6 +1059,14 @@ void video_blank(uint8_t on) {
+ }
+ uint8_t  video_is_live(void)         { return video_streaming; }
+ uint8_t  video_get_input_state(void) { return hdmirx_is_locked() ? in_state : VID_IN_NO_SIGNAL; }
++/* Status page 18 as on the MS2130: 1 = the picture sits at (0, 0), 2 = every input pixel is an output pixel */
++uint8_t  video_get_layout(void) {
++    return ((want_w == vmodes[cur_mode].w) ? 1u : 0u)
++         | ((in_full_w == disp_w && in_full_h == disp_h
++             && (vid_dbg_mode == PIPE_DIRECT || (mem_w == disp_w && mem_h == disp_h))) ? 2u : 0u);
++}
++uint16_t video_get_disp_w(void)      { return disp_w; }
++uint16_t video_get_disp_h(void)      { return disp_h; }
+ uint16_t video_get_mem_w(void)       { return mem_w - h_extra; }
+ uint16_t video_get_htot(void)        { return cur_htot; }
+ uint16_t video_get_vtot(void)        { return cur_vtot; }
+diff --git a/src/video_timing.c b/src/video_timing.c
+index 124174e..dbf8d28 100644
+--- a/src/video_timing.c
++++ b/src/video_timing.c
+@@ -103,7 +103,7 @@ __xdata uint32_t cur_ival = 166666uL;  /* committed UVC frame interval (100 ns)
+  * clocks for deep colour), output line rate =
+  * 480 MHz / (0xF006 + 1) / htot. Over budget, with fitting on (default), mem_w is reduced
+  * (softer horizontally, like the 1440p/4K path); off, or if it would need < 320 px, the input
+- * is OUT OF RANGE. A locked input whose size is outside 320..4096 x 240..2160 for ~0.5 s is
++ * is OUT OF RANGE. A locked input whose size is outside 320..4096 x 240..2205 for ~0.5 s is
+  * OUT OF RANGE too.
+  */
+ __xdata uint8_t  vid_dbg_fit = 1u;           /* 1 = narrow mem_w to fit, 0 = OUT OF RANGE */
+@@ -111,6 +111,7 @@ __xdata uint16_t vid_dbg_bw_budget = 250u;   /* Mpx/s, output free-running / dro
+ __xdata uint16_t vid_dbg_bw_1to1 = 290u;     /* Mpx/s, output frame-locked 1:1 to the input */
+ __xdata uint16_t vid_dbg_wide_mhz = 250u;    /* fitting above this pixel clock (MHz) sets 0xF038 bit 5 */
+ __xdata uint16_t vid_dbg_bw_fast = 360u;     /* Mpx/s with the SDRAM at 210 MHz (output or input > 1920 wide) */
++__xdata uint16_t vid_dbg_lines = 2046u;      /* most lines to store, see video_calc_geometry() */
+ __xdata uint8_t  vid_dbg_in_state = VID_IN_NO_SIGNAL; /* last video_calc_geometry() result */
+ __xdata uint16_t vid_dbg_mem_w;         /* stored (SDRAM) width of that result */
+ __xdata uint16_t vid_dbg_load;          /* unfitted SDRAM load, Mpx/s (0 = unknown) */
+@@ -197,6 +198,7 @@ static uint8_t video_calc_geometry(uint16_t out_w, uint16_t out_h) {
+         if (g_lr < g_tmp)      g_disp_w = fit_axis(g_lr, pic_h, out_w);     /* pillarbox: 4:3 inside 16:9 */
+         else if (g_lr > g_tmp) g_disp_h = fit_axis(g_tmp, pic_w, out_h);    /* letterbox: 16:9 inside 4:3 */
+     }
++    if (out_h == g_in_h + 1u) g_disp_h = g_in_h;    /* 1080p frame packing, 2205 lines in 2206: not stretched */
+     g_mem_w = (g_in_w < g_disp_w) ? g_in_w : g_disp_w;
+     g_mem_h = (g_in_h < g_disp_h) ? g_in_h : g_disp_h;
+     /* Wide-input (> 1920 px, 0xF038 bit 5): cap SDRAM line width to in_w / 2
+@@ -251,6 +253,10 @@ done:
+      * 2560x1440 stored 2560 wide lost everything right of x = 2048 (any 0xF601 filter);
+      * stored 2048 wide and stretched by the post-scaler it is whole. 1:1 is not limited. */
+     if (g_mem_w < g_in_w && g_mem_w > 2048u) g_mem_w = 2048u;
++    /* Stored lines are counted in 11 bits: with frame-packed 1080p stored in all its 2205 lines, output line 2048 + n
++     * showed line n (seen on an MS2130). So it is stored in 2046 (2047 with sc_v_pre) and stretched back. That also makes
++     * it fit the SDRAM at the full width */
++    if (g_mem_h > vid_dbg_lines) g_mem_h = vid_dbg_lines;
+     vid_dbg_in_state = st;
+     vid_dbg_mem_w = g_mem_w;
+     return st;
+@@ -295,7 +301,8 @@ void video_configure_scaler(void) {
+     /* Delay compensation (see above). The wide-input path (0xF038 bit 5) is exact horizontally
+      * (4K -> 1080p measured), so only V is compensated there. */
+     sc_v_pre  = (pre_v != 0x1000u);
+-    sc_v_post = (!sc_v_pre && post_v != 0x1000u);
++    /* Both at once only happens with 1080p frame packing (vid_dbg_lines): the picture was 1.5 lines too low */
++    sc_v_post = (post_v != 0x1000u);
+ 
+     /* Wide-input (> 1920 px, e.g. 1440p/4K), a fitted very fast input, or YCbCr 4:2:0:
+      * half-clock flag (0xF038 bit 5). Not for a wide input of which more than half is stored for a smaller output */
+diff --git a/tests/fakewin/hidpi.h b/tests/fakewin/hidpi.h
+index f7f44a5..089bccb 100644
+--- a/tests/fakewin/hidpi.h
++++ b/tests/fakewin/hidpi.h
+@@ -9,7 +9,7 @@ typedef struct {
+     USHORT Usage, UsagePage, InputReportByteLength, OutputReportByteLength, FeatureReportByteLength;
+     USHORT NumberFeatureButtonCaps, NumberFeatureValueCaps;
+ } HIDP_CAPS;
+-typedef struct { USHORT UsagePage; uint8_t ReportID; uint8_t rest[69]; } HIDP_VALUE_CAPS, HIDP_BUTTON_CAPS;
++typedef struct { USHORT UsagePage; uint8_t ReportID; uint8_t rest[15]; USHORT BitSize, ReportCount; uint8_t rest2[50]; } HIDP_VALUE_CAPS, HIDP_BUTTON_CAPS;
+ 
+ #define HIDP_STATUS_SUCCESS                0x00110000
+ #define HIDP_STATUS_INVALID_PREPARSED_DATA (-0x3FEEFFFF)   /* 0xC0110001 */
+diff --git a/tests/flash_tool_test.c b/tests/flash_tool_test.c
+index c31502f..696a1a6 100644
+--- a/tests/flash_tool_test.c
++++ b/tests/flash_tool_test.c
+@@ -11,6 +11,7 @@
+ #include "test_common.h"
+ #include <unistd.h>
+ #include <time.h>
++#include <sys/stat.h>
+ 
+ static uint16_t sim_vid, sim_pid, sim_board;    /* sim_board = what a fast card's firmware is made for */
+ static int sim_fast, sim_break, sim_erases, sim_writes, sim_last_page;
+@@ -231,6 +232,8 @@ static int sim_bad_reports;
+ /* What the card's report descriptor says: open-ms213x and the S chips have report ID 1, the
+  * stock firmware and ROM loader of the MS2130 / MS2131 have none */
+ static uint8_t sim_report_id(void) { return sim_s() || sim_fast || sim_old; }
++/* The S chips' stock firmware and ROM loader have a report 3 of 4095 bytes, and Windows sizes the buffers by it */
++static int sim_long(void) { return sim_s() && !sim_fast; }
+ 
+ static int sim_open, sim_open_at_list;
+ 
+@@ -247,7 +250,7 @@ static int open_card(const char *serial) {
+     (void)sim_listing(&other_rom);
+     if (!find_card(sim_vid, sim_pid, &card)) return -1;
+     feat_id = sim_report_id();
+-    feat_len = 9;
++    feat_len = sim_long() ? 4096 : 9;
+     card_open_fw = sim_fast;                    /* the manufacturer string */
+     strcpy(card_sn, "20250001");
+     sim_open = 1;
+@@ -267,7 +270,8 @@ static int scan_cards(uint16_t pid, int *roms) {
+ /* As hidclass.sys: refuse what does not fit the descriptor, leave a report ID of 0 off the wire */
+ static int os_feature(int get, uint8_t *b, unsigned len, unsigned timeout) {
+     unsigned skip = sim_report_id() ? 0 : 1;
+-    if (len != 9 || b[0] != sim_report_id() || !sim_open) { sim_bad_reports++; return -87; }
++    if ((sim_long() ? get ? len < 9 : len != 4096 : len != 9) || b[0] != sim_report_id() || !sim_open) { sim_bad_reports++; return -87; }
++    if (sim_long() && !get) len = 9;            /* only the report goes out */
+     int r = sim_transfer(NULL, get ? 0xA1 : 0x21, get ? 1 : 9, (uint16_t)(0x0300 | b[0]), 4, b + skip,
+                          (uint16_t)(len - skip), timeout);
+     return r == (int)(len - skip) ? 0 : r < 0 ? r : ERR_IO;
+@@ -275,7 +279,7 @@ static int os_feature(int get, uint8_t *b, unsigned len, unsigned timeout) {
+ #endif
+ 
+ static char name[] = "/tmp/flash_tool_testXXXXXX";
+-static uint8_t file[S_IMAGE_LEN];
++static uint8_t file[0x40000];
+ static unsigned file_len;
+ 
+ /* An image with a device descriptor for pid (0 = none), as packed by tools/pack_fw.py */
+@@ -336,14 +340,16 @@ static void make_reload_image(void) {
+     file[n + 2] = (uint8_t)(sum >> 8); file[n + 3] = (uint8_t)sum;
+ }
+ 
++static const char *sim_dir;     /* run in this folder and with the backup, else -B */
+ static int run(const char *board, const char *flag) {
+-    char *argv[8] = { (char *)"flash" };
++    char *argv[9] = { (char *)"flash" };
+     int argc = 1;
+     FILE *f = fopen(name, "wb");
+     fwrite(file, 1, file_len, f);
+     fclose(f);
+     if (board) { argv[argc++] = (char *)"-b"; argv[argc++] = (char *)board; }
+     if (flag) argv[argc++] = (char *)flag;
++    if (!sim_dir) argv[argc++] = (char *)"-B";
+     argv[argc++] = name;
+ #ifndef FLASH_SIM_HIDCLASS
+     devh = NULL;
+@@ -459,12 +465,89 @@ int main(void) {
+     CHECK(run(NULL, "-v") == 0);
+     sim_pins = 0;
+     CHECK(backup() == 0 && backup_len == S_IMAGE_LEN && !memcmp(backup_data, sim_flash, S_IMAGE_LEN));
++    /* a copy of the whole flash: the firmware goes back, with the serial number behind it */
++    make_image(0x2133, 1, 0x18000);
++    file_len = 0x40000;
++    memcpy(file + 0x18040, "1234567890123456", 16);
++    memset(file + 0x19000, 0x5A, file_len - 0x19000);
++    make_card(VID, 0x2133, 0);
++    CHECK(run(NULL, NULL) == 0 && !memcmp(sim_flash, file, 0x18100));
++    make_card(VID, 0x2130, 0);
++    CHECK(run(NULL, NULL) == 1 && UNTOUCHED());
+     for (int im = 0; im < 4; im++) {                            /* no backup of an empty flash */
+         make_card(VID, pids[im], 0);
+         memset(sim_flash, 0xFF, sizeof sim_flash);
+         CHECK(backup() == 1 && !backup_file && UNTOUCHED());
+     }
+ 
++    /* the old firmware is saved before the first write, unless it is open-ms213x or there is none */
++    {
++        char dir[] = "/tmp/flash_tool_dirXXXXXX", want[64], cwd[512];
++        static uint8_t orig[0x20000], got[0x20000];
++        CHECK(mkdtemp(dir) && getcwd(cwd, sizeof cwd) && !chdir(dir));
++        sim_dir = dir;
++        for (int im = 0; im < 4; im++) {
++            const int s = im >= 2;
++            const unsigned all = s ? S_IMAGE_LEN : FLASH_LEN;
++            FILE *f;
++            make_card(VID, pids[im], 0);
++            make_image(pids[im], s, s ? 0x18000 : 0xC000);      /* what the maker wrote */
++            memset(sim_flash, 0xFF, sizeof sim_flash);
++            memcpy(sim_flash, file, file_len);
++            memcpy(orig, sim_flash, sizeof orig);
++            snprintf(want, sizeof want, "backup-%s-%02x%02x-%02x%02x.bin", boards[im].name, file[file_len - 4],
++                     file[file_len - 3], file[file_len - 2], file[file_len - 1]);
++            make_image(pids[im], s, s ? 0x18000 : 0xD0A2);
++            if (s) { file[0x5000]++; file[file_len - 1]++; if (!file[file_len - 1]) file[file_len - 2]++; }
++            CHECK(run(NULL, "-v") == 1 && !(f = fopen(want, "rb")) && UNTOUCHED());    /* comparing saves nothing */
++            CHECK(run(names[(im + 2) % 4], NULL) == 1 && !(f = fopen(want, "rb")) && UNTOUCHED());
++            for (int again = 0; again < 2; again++) {           /* the second time the file is there already */
++                memcpy(sim_flash, orig, sizeof orig);
++                sim_erases = sim_writes = 0;
++                CHECK(run(NULL, NULL) == 0 && WRITTEN());
++                CHECK((f = fopen(want, "rb")) != NULL);
++                if (!f) continue;
++                CHECK(fread(got, 1, sizeof got, f) == all && !memcmp(got, orig, all));
++                fclose(f);
++            }
++            /* the backup goes back and is the same */
++            memcpy(file, orig, all); file_len = all;
++            sim_erases = sim_writes = 0; sim_fast = 1;
++            CHECK(run(NULL, NULL) == 0 && !memcmp(sim_flash, orig, all));
++            sim_fast = 0;
++            /* another file with that name is not touched, and nor is the card */
++            f = fopen(want, "wb"); fputs("mine", f); fclose(f);
++            sim_erases = sim_writes = 0;
++            CHECK(run(NULL, NULL) == 1 && UNTOUCHED());
++            f = fopen(want, "rb"); CHECK(f && fread(got, 1, 9, f) == 4 && !memcmp(got, "mine", 4)); if (f) fclose(f);
++            remove(want);
++            /* what is read is no valid image: stop, unless -B; an empty flash has nothing to save */
++            sim_flash[0x4000] ^= 1;
++            CHECK(run(NULL, NULL) == 1 && UNTOUCHED());
++            CHECK(run(NULL, "-B") == 0 && sim_erases == 1);
++            sim_erases = sim_writes = 0;
++            memset(sim_flash, 0xFF, sizeof sim_flash);
++            CHECK(run(NULL, NULL) == 0 && sim_erases == 1);
++            CHECK(!fopen(want, "rb"));
++            /* open-ms213x is not saved */
++            make_card(VID, pids[im], 1);
++            CHECK(run(NULL, NULL) == 0 && run(NULL, "-c") == 0);
++            /* a folder that can't be written to (not for root, who may write anywhere) */
++            if (geteuid()) {
++                make_card(VID, pids[im], 0);
++                memcpy(sim_flash, orig, sizeof orig);
++                chmod(dir, 0555);
++                CHECK(run(NULL, NULL) == 1 && UNTOUCHED());
++                chmod(dir, 0755);
++            }
++        }
++        make_image(0x2132, 1, 0x18000);
++        make_card(VID, 0x0001, 0); sim_board = 0x2132;          /* the ROM loader: nothing to save */
++        CHECK(run("ms2130s", NULL) == 0 && WRITTEN());
++        sim_dir = NULL;
++        CHECK(!chdir(cwd) && !rmdir(dir));                      /* no file was left anywhere above */
++    }
++
+     /* an MS2131 that got MS2130 firmware: back with -b, which its firmware would refuse */
+     make_image(0x2131, 0, 0xD0A2);
+     make_card(VID, 0x2130, 1);
+diff --git a/tests/flash_win_select_test.c b/tests/flash_win_select_test.c
+index 9e49084..ff8061c 100644
+--- a/tests/flash_win_select_test.c
++++ b/tests/flash_win_select_test.c
+@@ -45,6 +45,8 @@ static void sim_free(void *p) { if (p) sim_allocs--; free(p); }
+ #define P_COL2   L"\\\\?\\hid#vid_345f&pid_2131&mi_04&col02#7&1a2b3c4d&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+ #define P_ROM    L"\\\\?\\hid#vid_534d&pid_2130#6&5e6f7081&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+ #define P_ROM2   L"\\\\?\\hid#vid_534d&pid_2130#6&6f708192&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
++#define P_2130S  L"\\\\?\\hid#vid_345f&pid_2132&mi_04#7&7081929a&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
++#define P_SROM   L"\\\\?\\hid#vid_345f&pid_0001#6&8192a3b4&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+ #define P_MOUSE  L"\\\\?\\hid#vid_046d&pid_c52b&mi_01#8&6f708192&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+ #define P_SHORT  L"\\\\?\\hid#vid_345f&pid_21"
+ 
+@@ -55,6 +57,7 @@ struct sim_dev {
+     USHORT feat_len;            /* FeatureReportByteLength: the ID byte and the data, 0 = no feature report */
+     USHORT nvalue, nbutton;
+     uint8_t report_id;
++    int stock_s;                /* reports 1, 2 and 3 of 8, 63 and 4095 bytes (stock MS2130S): 1 = listed in that order, 2 = 3 first, 3 = without 1 */
+     int no_create, no_attr, no_pp, no_caps, no_serial; /* the query that fails */
+     NTSTATUS list_status;       /* what the value / button caps lists return, 0 = as Windows */
+     int busy;                   /* another program has it open */
+@@ -142,7 +145,10 @@ BOOL DeviceIoControl(HANDLE h, DWORD code, LPVOID in, DWORD in_len, LPVOID out,
+         if (rc_leaving && rc_silent > 0) { rc_silent--; io_pending = 1; last_err = ERROR_IO_PENDING; return FALSE; }
+         if (rc_leaving) { last_err = rc_gone_err; return FALSE; }
+     }
+-    if (in_len != d->feat_len || sent_id != d->report_id) { last_err = ERROR_INVALID_PARAMETER; return FALSE; }
++    if (d->stock_s) CHECK(sent_id == 1);        /* anything else ends up in the card's flash */
++    if (d->stock_s && code == IOCTL_HID_GET_FEATURE ? in_len < 9 : in_len != d->feat_len) { last_err = ERROR_INVALID_PARAMETER; return FALSE; }
++    if (d->stock_s && code == IOCTL_HID_SET_FEATURE) for (DWORD i = 9; i < in_len; i++) CHECK(!b[i]);
++    if (sent_id != d->report_id) { last_err = ERROR_INVALID_PARAMETER; return FALSE; }
+     if (d == rc && code == IOCTL_HID_GET_FEATURE) {
+         CHECK(out == in);
+         memcpy(b + 1, rc_resp, 8);
+@@ -304,6 +310,11 @@ static NTSTATUS list_caps(struct sim_dev *d, HIDP_VALUE_CAPS *v, USHORT *n, USHO
+     for (USHORT i = 0; i < fit; i++) {
+         memset(&v[i], 0, sizeof v[i]);
+         v[i].ReportID = d->report_id;
++        v[i].BitSize = 8; v[i].ReportCount = (USHORT)(d->feat_len - 1);
++        if (d->stock_s) {
++            v[i].ReportID = (uint8_t)(d->stock_s == 2 ? 3 - i : d->stock_s == 3 ? i + 2 : i + 1);
++            v[i].ReportCount = v[i].ReportID == 1 ? 8 : v[i].ReportID == 2 ? 63 : 4095;
++        }
+     }
+     if (d->list_status) return d->list_status;
+     if (*n < have) return HIDP_STATUS_BUFFER_TOO_SMALL;
+@@ -496,6 +507,35 @@ int main(void) {
+         a = add(P_2131, VID, 0x2131, NULL);
+         a->feat_len = (USHORT)(len == 0 ? 0 : len == 1 ? 8 : 66);
+         CHECK(NONE(try_open(NULL)));
++        CHECK(!SAID("does not know") == (len < 2));
++        done();
++    }
++
++    /* an MS2130S with its stock firmware, and its ROM loader: report 1 of three, wherever Windows lists it */
++    for (int rom = 0; rom < 2; rom++) for (int kind = 1; kind <= 3; kind++) {
++        uint8_t v[8];
++        a = add(rom ? P_SROM : P_2130S, VID, rom ? 0x0001 : 0x2132, NULL);
++        a->feat_len = 4096; a->nvalue = kind == 3 ? 2 : 3; a->stock_s = kind;
++        if (kind == 3) {                        /* no report 1: hands off */
++            CHECK(NONE(try_open(NULL)) && SAID("Nothing was sent"));
++        } else {
++            CHECK(try_open(NULL) == 0 && opened() == a && card.s && feat_id == 1 && feat_len == 4096 && !card_open_fw);
++            CHECK((card.board == NULL) == rom);
++            CHECK(hid_set(cmd, TIMEOUT) == 0 && sent_len == 4096 && sent_id == 1);
++            CHECK(hid_get(v) == 0 && sent_len == 64 && sent_id == 1);
++            sent_len = 0;
++            feat_id = 0;                        /* never, whatever went wrong before */
++            CHECK(hid_set(cmd, TIMEOUT) < 0 && hid_get(v) < 0 && !sent_len);
++            feat_id = 3;
++            CHECK(hid_set(cmd, TIMEOUT) < 0 && hid_get(v) < 0 && !sent_len);
++        }
++        done();
++    }
++    /* one with short reports, but not number 1 */
++    for (int id = 0; id <= 2; id += 2) {
++        a = add(P_2130S, VID, 0x2132, NULL);
++        a->report_id = (uint8_t)id;
++        CHECK(NONE(try_open(NULL)) && SAID("Nothing was sent"));
+         done();
+     }
+ 
+diff --git a/tests/genlock_test.c b/tests/genlock_test.c
+index f5b0cef..d12fe97 100644
+--- a/tests/genlock_test.c
++++ b/tests/genlock_test.c
+@@ -442,6 +442,25 @@ static void test_first_correction(void) {
+  * lost over 2 ms since the one before gives an input frame up: one long frame to the next target. The 12th
+  * of those without a break means that the host can't take this rate: that frame gets 4095 lines, and
+  * video_leave_60() is asked for */
++/* 1080p frame packing: one wrong input time must not cost a frame, nor may a late output wait for the next input frame */
++static void test_packed(void) {
++    static const input_t fp = { 1920, 2205, 2750, 2250, 148.35165 };
++    static const stream_t m = { 1920, 2206, 2, 2982, 2238, 1001079uL };
++    unsigned i;
++    defaults(&m); match_n = 1; vid_dbg_frc_big = 1; g_disp_h = 2205; frc_low_latency = 0; locked(&fp);
++    gl_dbg_doubts = 0;
++    CHECK(vsync_late(0) == 2238u && vsync_late(-12) == 2238u + 6u && vsync_late(12) == 2238u - 6u);
++    CHECK(vsync_late(-1000) == 2238u && vsync_late(0) == 2238u && !gl_dbg_jumps && gl_dbg_doubts == 1u);
++    CHECK(vsync_late(1000) == 2238u - (unsigned)gl_room() && vsync_late(0) == 2238u && !gl_dbg_jumps);
++    for (i = 0; i < 7; i++) CHECK(vsync_late(-400) == 2238u);
++    CHECK(vsync_late(0) == 2238u);                          /* right again: the count starts over */
++    for (i = 0; i < 7; i++) CHECK(vsync_late(-400) == 2238u);
++    CHECK(!gl_dbg_jumps && vsync_late(-400) == 2238u + 400u && gl_dbg_jumps == 1u);
++    gl_first = 1;                                           /* a start: at once */
++    CHECK(vsync_late(-400) == 2238u + 400u && gl_dbg_jumps == 2u);
++    vid_dbg_frc_big = 0; frc_low_latency = 1;
++}
++
+ static void test_slips(void) {
+     uint16_t vt;
+     double lines;
+@@ -1352,6 +1371,7 @@ int main(void) {
+     test_two_speed_conditions();
+     test_steps();
+     test_first_correction();
++    test_packed();
+     test_slips();
+     test_cadence();
+     test_hold();
+diff --git a/tests/ms2130s_boot.py b/tests/ms2130s_boot.py
+index 74aead5..426341e 100644
+--- a/tests/ms2130s_boot.py
++++ b/tests/ms2130s_boot.py
+@@ -279,7 +279,7 @@ def simulate(build, ss, dead_flash=False, hang=False, restart=False, reload=Fals
+     assert rows[0x3800][0][:4] == bytes.fromhex("00 fb 00 00")  # SETUP buffer
+     lengths = [int.from_bytes(row[:4], "little") for row in rows[0x3818]]
+     # Longer than 1 KB: two chained TRBs (1 KB at FC00, the rest at F000)
+-    total = 2855 if ss else 2021
++    total = 2915 if ss else 2021
+     chain = [rows[addr][1] for addr in range(0x3890, 0x38b0, 8)]
+     assert chain[0][:2] == b"\0\xfc" and chain[1] == struct.pack("<2I", 1024, 0x455), chain
+     assert chain[2][:2] == b"\0\xf0" and chain[3] == struct.pack("<2I", total - 1024, 0xc53), chain
+diff --git a/tests/test_ms2130s.py b/tests/test_ms2130s.py
+index 0254ce5..703a728 100644
+--- a/tests/test_ms2130s.py
++++ b/tests/test_ms2130s.py
+@@ -22,7 +22,9 @@ class FirmwareTest(unittest.TestCase):
+             self.assertTrue(pack_fw.verify_image(image, ms2130s=True))
+             self.assertEqual(len(image), 0x18034)
+             self.assertEqual(image[:48], header)
+-            self.assertEqual(image[48:0x10030], code.ljust(65536, b"\xff"))
++            # the flat link, with the end of its lower half repeated at the end as in stock images
++            self.assertEqual(image[48:0x10000], code.ljust(65536, b"\xff")[:0xFFD0])
++            self.assertEqual(image[0x10000:0x10030], code.ljust(65536, b"\xff")[0x7FD0:0x8000])
+             self.assertEqual(image[0x8030:0x10030], image[0x10030:-4])
+             with self.assertRaises(ValueError):
+                 pack_fw.template_header(template + b"\x01")
+diff --git a/tests/usb_hid_test.c b/tests/usb_hid_test.c
+index 0a5455d..2fab9d6 100644
+--- a/tests/usb_hid_test.c
++++ b/tests/usb_hid_test.c
+@@ -313,7 +313,7 @@ static void test_reload(void) {
+     CHECK(!reload_armed && !hid_reload_now);
+     /* "not in this build" is a number hosts know, and nothing here answers it */
+     CHECK(RELOAD_ERR_BOARD == 1u);
+-    CHECK(HID_STATUS_PROTO_VER == 22u);
++    CHECK(HID_STATUS_PROTO_VER == 28u);
+ }
+ 
+ /* "restart" is a write of the host to 0xFFFF. The 8051 must not run from its PLL then (MS2130), and no other write
+diff --git a/tests/uvc_test.c b/tests/uvc_test.c
+index 7cf67c5..0f9bebb 100644
+--- a/tests/uvc_test.c
++++ b/tests/uvc_test.c
+@@ -196,6 +196,30 @@ static void test_layout_control(void) {
+ #endif
+ }
+ 
++/* HDMI 1.4 frame packing: YUY2 at SuperSpeed only, in the lines it comes in */
++static void test_frame_packing(void) {
++#ifdef BOARD_MS2130S
++    enum { FP24 = 20, FP60 = 21 };
++#else
++    enum { FP24 = 16, FP60 = 17 };
++#endif
++    uvc_init();
++    set_cur(COMMIT, YUY2, FP24, 0);
++    CHECK(reads(COMMIT, UVC_GET_CUR, YUY2, FP24, 10000000uL / 24u, 1920u * 2206u * 2u) && uvc_get_size_id() == 21u);
++    uvc_stream_start();
++    CHECK(streams(1920, 2206, 10000000uL / 24u, 0));
++    uvc_stream_stop();
++    set_cur(COMMIT, YUY2, FP60, 0);
++    CHECK(reads(COMMIT, UVC_GET_CUR, YUY2, FP60, UVC_IVAL_60FPS, 1280u * 1470u * 2u) && uvc_get_size_id() == 22u);
++    CHECK(!uvc_frame(YUY2, FP60 + 1));
++    superspeed = 0;
++    CHECK(!uvc_frame(YUY2, FP24) && !uvc_frame(YUY2, FP60));
++    superspeed = 1;
++#ifndef BOARD_MS2130S
++    CHECK(!uvc_frame(MJPEG, FP24) && !uvc_frame(MJPEG, FP60));
++#endif
++}
++
+ int main(void) {
+     test_probe_after_commit();
+     test_defaults_and_ranges();
+@@ -203,6 +227,7 @@ int main(void) {
+     test_header_clock();
+ #endif
+     test_layout_control();
++    test_frame_packing();
+ #ifdef BOARD_MS2130S
+     test_raw_formats();
+ #endif
+diff --git a/tests/video_s_test.c b/tests/video_s_test.c
+index 67889f5..cb26c0f 100644
+--- a/tests/video_s_test.c
++++ b/tests/video_s_test.c
+@@ -307,7 +307,10 @@ int main(void) {
+         {1920, 1080, 1125,  60, VID_FMT_MJPEG, 3840, 2160,  60, 0x44, 1920, 1080, 4360 * 2250 * 60e-6, 0x40},
+         {3840, 2160, 2250,  30, VID_FMT_MJPEG, 3840, 2160,  30, 0x24, 3840, 2160, 4360 * 2250 * 30e-6, 0},
+         {1920, 1080, 1125,  60, VID_FMT_MJPEG, 4096, 2160,  30, 0x02, 1920, 1080, 4360 * 2250 * 30e-6, 0x40},
+-        { 720,  576,  625,  50, VID_FMT_MJPEG, 3840, 2160,  30, 0x02,  720,  576, 4360 * 2250 * 30e-6, 0x40}};
++        { 720,  576,  625,  50, VID_FMT_MJPEG, 3840, 2160,  30, 0x02,  720,  576, 4360 * 2250 * 30e-6, 0x40},
++        /* frame packing: the buffer has 2048 lines, so 1080p is stored in 2046 */
++        {1920, 2205, 2250,  24, VID_FMT_YUY2,  1920, 2206,  24, 0x02, 1920, 2046, 2750 * 2250 * 24e-6, 0},
++        {1280, 1470, 1500,  60, VID_FMT_YUY2,  1280, 1470,  60, 0x02, 1280, 1470, 1650 * 1500 * 60e-6, 0}};
+     static const uint8_t bpp4[] = {4, 4, 2, 6};            /* bytes per 2 pixels in 0xF597 words */
+     for (unsigned i = 0; i < sizeof(p) / sizeof(p[0]); i++) {
+         in_w = p[i].sw; in_h = p[i].sh; in_vtot = p[i].vt; ticks = 24000000u / p[i].hz; fmt = p[i].f;
+@@ -362,6 +365,20 @@ int main(void) {
+         CHECK(r16(0xF642) == r16(0xF640) + w && r16(0xF646) == r16(0xF644) + h && r16(0xF65C) > 5);
+         video_stream_stop();
+     }
++    /* Frame packing: the output may not overtake the input it follows. A frame starts with the input's first active line,
++     * as build 9 of the NTM-3D tests showed on a card. 3 lines to spare for the vertical scalers */
++    static const uint16_t fp[][5] = {{1920, 2205, 2250, 2206, 24}, {1280, 1470, 1500, 1470, 60}};
++    for (unsigned i = 0; i < 2; i++) {
++        in_w = fp[i][0]; in_h = fp[i][1]; in_vtot = fp[i][2]; ticks = 24000000 / fp[i][4] * 1.001;
++        start(in_w, fp[i][3], 10000000u / fp[i][4]);
++        double line = r16(0xF638) / pixclk(), in_line = ticks / 24e6 / in_vtot, whole = r16(0xF63A) * line;
++        CHECK(vid_dbg_mode == PIPE_TWO && r16(0xF628) == in_h && r16(0xF65C) > 5);
++        for (unsigned n = 0; n < in_h; n++) CHECK((r16(0xF644) + n) * line > (n + 3) * in_line);
++        CHECK(whole < ticks / 24e6 * 0.99);         /* and still waits for every input frame */
++        video_stream_stop();
++    }
++    in_w = 1920; in_h = 1080; in_vtot = 1125; ticks = 1001000;      /* back to 2D in the open stream */
++    start(1920, 2206, 416666); CHECK(r16(0xF624) == 1920 && video_get_disp_h() == 1080); video_stream_stop();
+     /* 720p at 144 fps: whole from 144 Hz, half width from 240 Hz. NV12 at most at twice the input's rate */
+     in_w = 1280; in_h = 720; ticks = 24000000 / 144;
+     start(1280, 720, 69444); CHECK(r16(0xF614) == 1280 && !(regs[0xF007] & 0x20)); video_stream_stop();
+diff --git a/tests/video_timing_test.c b/tests/video_timing_test.c
+index b084c46..49aa11f 100644
+--- a/tests/video_timing_test.c
++++ b/tests/video_timing_test.c
+@@ -211,7 +211,24 @@ static void test_frc(void) {
+     vid_dbg_frc_big = 0;
+ }
+ 
++/* HDMI 1.4 frame packing: at the source's rate, inside the SDRAM. 1080p in fewer lines than it has */
++static void test_frame_packing(void) {
++    for (uint8_t low = 0; low <= 1; low++) {
++        CHECK(NEAR(fps(24 / 1.001, 1920, 2206, 24, 0, low), 24 / 1.001) && match_n == 1 && match_gl);
++        CHECK(NEAR(fps(60 / 1.001, 1280, 1470, 60, 0, low), 60 / 1.001) && match_n == 1 && match_gl);
++        CHECK(NEAR(fps(50, 1280, 1470, 60, 0, low), 50) && match_n == 1 && match_gl);
++    }
++    size_htot = 2750;
++    CHECK(stored(1920, 2205, 148.35, 24 / 1.001, 1920, 2206, SDRAM_180) == 1920 && g_mem_h == 2046 && g_disp_w == 1920 && g_disp_h == 2205);
++    CHECK((g_mem_w / 2 + 1) * (g_mem_h + 2) <= 0x200000);
++    size_htot = 1650;                           /* two buffers of 0x100000 words */
++    CHECK(stored(1280, 1470, 148.35, 60 / 1.001, 1280, 1470, SDRAM_180) == 1280 && g_mem_h == 1470);
++    CHECK(g_mem_w / 2 * (g_mem_h + 1) <= 0x100000);
++    size_htot = 0;
++}
++
+ int main(void) {
++    test_frame_packing();
+     test_others();
+     test_shape();
+     test_wants_210();
+diff --git a/tools/open_ms2130_ctl.c b/tools/open_ms2130_ctl.c
+index 673c843..07bf9c0 100644
+--- a/tools/open_ms2130_ctl.c
++++ b/tools/open_ms2130_ctl.c
+@@ -1289,16 +1289,17 @@ static const char *cs_desc(const status_t *s) {
+ }
+ 
+ static void frame_dims(const status_t *s, unsigned *w, unsigned *h) {
+-    /* protocol >= 9: stock's 11 sizes (>= 12: then 640x360, 384x216, 320x240; >= 14: 2560x1440 and the MS2130S sizes);
++    /* protocol >= 9: stock's 11 sizes (>= 12: then 640x360, 384x216, 320x240; >= 14: 2560x1440 and the MS2130S sizes;
++     * >= 23: frame packing);
+      * before: 1080p, 720p, 1024x768, 640x480 */
+-    static const unsigned short sz9[20][2] = {
++    static const unsigned short sz9[22][2] = {
+         {1920, 1080}, {1600, 1200}, {1360, 768}, {1280, 1024}, {1280, 960}, {1280, 720},
+         {1024, 768}, {800, 600}, {720, 576}, {720, 480}, {640, 480},
+         {640, 360}, {384, 216}, {320, 240}, {2560, 1440}, {3840, 2160}, {4096, 2160},
+-        {2560, 1080}, {1920, 1200}, {1280, 800}};
++        {2560, 1080}, {1920, 1200}, {1280, 800}, {1920, 2206}, {1280, 1470}};
+     static const unsigned short sz8[4][2] = {{1920, 1080}, {1280, 720}, {1024, 768}, {640, 480}};
+     unsigned i = s->frame_idx ? s->frame_idx - 1u : 0u;
+-    unsigned n = s->proto >= 14 ? 20u : s->proto >= 12 ? 14u : 11u;
++    unsigned n = s->proto >= 23 ? 22u : s->proto >= 14 ? 20u : s->proto >= 12 ? 14u : 11u;
+     if (s->proto >= 9) { if (i >= n) i = 0; *w = sz9[i][0]; *h = sz9[i][1]; }
+     else               { if (i >= 4) i = 0;  *w = sz8[i][0]; *h = sz8[i][1]; }
+ }
+diff --git a/tools/open_ms2130_flash.c b/tools/open_ms2130_flash.c
+index 3de744c..4b6b964 100644
+--- a/tools/open_ms2130_flash.c
++++ b/tools/open_ms2130_flash.c
+@@ -184,10 +184,17 @@ static int find_card(uint16_t vid, uint16_t pid, struct card *c) {
+  * data, with ID 0 for a descriptor without IDs, which the driver then leaves off the wire. So
+  * open-ms213x (ID 1) gets 9 bytes, the stock firmware of the MS2130 and MS2131 (no ID) gets 8,
+  * as from the libusb build. Vendor requests don't get through at all.
++ *
++ * The stock firmware of the MS2130S and MS2131S, and their ROM loader, have three feature reports: 1 with
++ * the 8 bytes, 2 with 63 and 3 with 4095. Windows wants every buffer to be as long as the longest, so
++ * report 1 is sent in 4096 bytes with zeros behind it, and read into 64, as ms213x_flash does. Any other
++ * ID goes straight into that firmware's flash: these cards never get one, see hid_set().
+  */
+ #define HID_ONLY        1
+ #define LEFT_BY_LISTING 1
+-#define REPORT_MAX      65
++#define REPORT_MAX      4097
++#define REPORT_SHORT    65              /* longer ones: the 8 bytes are one report of several */
++#define GET_LEN         64
+ #define ERR_IO          (-0x20000000)   /* below every -(Win32 error code) */
+ #define ERR_BUSY        (-0x20000001)
+ #define ERR_UNSUPPORTED (-0x20000002)
+@@ -211,6 +218,7 @@ static int scan_cards(uint16_t pid, int *roms);
+ static HANDLE devh = INVALID_HANDLE_VALUE;
+ static HANDLE device_mutex;     /* the lock that open-ms2130-ctl and llmon take for each command: held from open_card to close_card */
+ static int claimed;
++static int odd_reports;         /* a card was left out because it has long feature reports, or an S chip, and no report 1 of 8 bytes */
+ 
+ static int usb_init(void) { return 0; }
+ 
+@@ -228,8 +236,8 @@ static int os_feature(int get, uint8_t *report, unsigned len, unsigned timeout)
+     return feature_ioctl(devh, get, report, len, timeout);
+ }
+ 
+-/* The length and ID of the feature report of the HID collection behind h. 0 = the collection
+- * has no feature report that holds 8 bytes, so it is not the one to use. -1 = Windows did not
++/* The length Windows wants for feature reports of the HID collection behind h, and the ID of the one to
++ * use: with long ones the report 1 of 8 bytes. 0 = the collection has no feature report that holds 8 bytes, so it is not the one to use. -1 = Windows did not
+  * say: the caller must not go on as if the collection were not there. */
+ static int feature_shape(HANDLE h, uint8_t *id) {
+     PHIDP_PREPARSED_DATA pp;
+@@ -239,13 +247,17 @@ static int feature_shape(HANDLE h, uint8_t *id) {
+     if (HidP_GetCaps(pp, &caps) != HIDP_STATUS_SUCCESS) {
+         /* len stays -1 */
+     } else if (caps.FeatureReportByteLength < 9 || caps.FeatureReportByteLength > REPORT_MAX) {
++        if (caps.FeatureReportByteLength > REPORT_MAX) odd_reports = 1;
+         len = 0;
+     } else if (caps.NumberFeatureValueCaps) {
+         USHORT n = caps.NumberFeatureValueCaps;
+         HIDP_VALUE_CAPS *v = calloc(n, sizeof *v);
+         if (v && HidP_GetValueCaps(HidP_Feature, v, &n, pp) == HIDP_STATUS_SUCCESS && n) {
+-            *id = v[0].ReportID;
++            USHORT i = 0;
+             len = caps.FeatureReportByteLength;
++            if (len > REPORT_SHORT) while (i < n && (v[i].ReportID != 1 || v[i].BitSize * v[i].ReportCount != 64)) i++;
++            if (i < n) *id = v[i].ReportID;
++            else { odd_reports = 1; len = 0; }
+         }
+         free(v);
+     } else if (caps.NumberFeatureButtonCaps) {
+@@ -261,6 +273,7 @@ static int feature_shape(HANDLE h, uint8_t *id) {
+         len = caps.FeatureReportByteLength;
+     }
+     HidD_FreePreparsedData(pp);
++    if (len > REPORT_SHORT && *id != 1) { odd_reports = 1; len = 0; }
+     return len;
+ }
+ 
+@@ -327,6 +340,9 @@ static int open_card(const char *serial) {
+             len = 0;
+         } else if ((len = feature_shape(h, &id)) < 0) {
+             unsure = 1;
++        } else if (len && c.s && id != 1) {
++            odd_reports = 1;
++            len = 0;
+         }
+         if (len <= 0) {
+             if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+@@ -368,6 +384,8 @@ static int open_card(const char *serial) {
+         return -1;
+     }
+     if (count != 1) {
++        if (!count && odd_reports)
++            fprintf(stderr, "A card is connected whose HID reports are of a kind this tool does not know. Nothing was sent to it.\n");
+         tell_count(count);
+         free(pick);
+         return -1;
+@@ -389,16 +407,19 @@ static int open_card(const char *serial) {
+ #endif /* Windows */
+ 
+ static int hid_set(const uint8_t cmd[8], unsigned timeout) {
+-    uint8_t b[REPORT_MAX] = { 0 };
++    static uint8_t b[REPORT_MAX];
++    if (card.s && feat_id != 1) return ERR_UNSUPPORTED;     /* it would be written into a stock card's flash */
++    memset(b, 0, sizeof b);
+     b[0] = feat_id;
+     memcpy(b + 1, cmd, 8);
+     return os_feature(0, b, feat_len, timeout);
+ }
+ 
+ static int hid_get(uint8_t resp[8]) {
+-    uint8_t b[REPORT_MAX] = { 0 };
++    uint8_t b[REPORT_SHORT] = { 0 };
++    if (card.s && feat_id != 1) return ERR_UNSUPPORTED;
+     b[0] = feat_id;
+-    int r = os_feature(1, b, feat_len, TIMEOUT);
++    int r = os_feature(1, b, feat_len > REPORT_SHORT ? GET_LEN : feat_len, TIMEOUT);
+     if (r) return r;
+     memcpy(resp, b + 1, 8);
+     return 0;
+@@ -738,6 +759,9 @@ static int load_image(const char *name, struct image *m) {
+     memset(m->d, 0xFF, sizeof m->d);
+     m->len = (unsigned)fread(m->d, 1, sizeof m->d, f);
+     fclose(f);
++    /* A copy of the whole flash (libre213x's flasher saves one): only the firmware of it goes back. The rest of the
++     * last page stays in the buffer, so the original serial number there goes back too. */
++    if (m->len == BUF_LEN && image_len(m->d, S_IMAGE_LEN, 1)) m->len = S_IMAGE_LEN;
+     m->s = m->len == S_IMAGE_LEN;
+     if (!m->s && m->len > FLASH_LEN) {
+         fprintf(stderr, "%s: not the size of a firmware image\n", name);
+@@ -808,6 +832,57 @@ static int same_header(const struct image *m, int fast) {
+     return 0;
+ }
+ 
++/*
++ * Before the first write over firmware that is not open-ms213x: save it as backup-BOARD-HEADERSUM-CODESUM.bin in
++ * the current folder. A file with that name and the same contents will do. Nothing is saved, and the write goes on, when there is
++ * nothing to save: the ROM loader runs because the flash is no good, and an empty flash is from a broken update.
++ */
++static int save_original(int fast) {
++    static uint8_t d[BUF_LEN], old[BUF_LEN];
++    unsigned len = card.s ? S_IMAGE_LEN : FLASH_LEN, n;
++    char name[64];
++    FILE *f;
++
++    if (!card.board || fast_state() >= 0 || (HID_ONLY && card_open_fw)) return 0;
++    fprintf(stderr, "This card has other firmware than open-ms213x. Saving that first. Saving, writing and checking\n"
++                    "can take about three minutes in all. Leave the card plugged in.\n");
++    if (fast ? fast_read(d, len) : hid_read(d, 0, len)) return -1;
++    if (page_blank(d)) {
++        fprintf(stderr, "The flash holds no firmware to save, as after an update that was interrupted. Going on.\n");
++        return 0;
++    }
++    if (!(n = image_len(d, len, card.s))) {
++        fprintf(stderr, "STOPPED: what the card gave is not a valid image, so it would not be a backup. Nothing was written.\n"
++                        "Replug the card and try again. Only if an earlier write was interrupted, or you have a backup\n"
++                        "already, add -B to go on without one.\n");
++        return -1;
++    }
++    snprintf(name, sizeof name, "backup-%s-%02x%02x-%02x%02x.bin", card.board->name, d[n - 4], d[n - 3], d[n - 2], d[n - 1]);
++    if ((f = fopen(name, "rb"))) {
++        size_t have = fread(old, 1, sizeof old, f);
++        fclose(f);
++        if (have == len && !memcmp(old, d, len)) {
++            printf("You have this backup already: %s\n", name);
++            return 0;
++        }
++        fprintf(stderr, "STOPPED: there is a file %s with other contents. Nothing was written. Move it away and try again.\n", name);
++        return -1;
++    }
++    if (!(f = create_new(name))) {
++        perror(name);
++    } else {
++        size_t done = fwrite(d, 1, len, f);
++        if (!fclose(f) && done == len) {
++            printf("Backup of the old firmware saved: %s\nKeep that file. It is the way back.\n", name);
++            return 0;
++        }
++        perror(name);
++        remove(name);
++    }
++    fprintf(stderr, "STOPPED: the backup could not be saved. Nothing was written.\n");
++    return -1;
++}
++
+ /* Use the destination serial for both programming and verification. Stock firmware
+  * erases it, while open firmware restores it before accepting any pages. */
+ static int keep_serial(struct image *m, int fast) {
+@@ -849,7 +924,8 @@ static int image_has_catch(const struct image *m) {
+ }
+ 
+ static int not_back(void) {
+-    printf("The card did not come back within %d s. Unplug and replug it to start the new firmware.\n",
++    printf("The new firmware is in the card and checked. The card did not come back within %d s by itself,\n"
++           "which happens. Unplug and replug it to start the new firmware.\n",
+            BACK_STEPS * STEP_MS / 1000);
+     return -1;
+ }
+@@ -950,6 +1026,8 @@ static void usage(void) {
+          "  -b BOARD   ms2130, ms2131, ms2130s or ms2131s: what the card really is. Needed for a card\n"
+          "             in the ROM loader, or one that got the firmware of another board\n"
+          "  -c         use the slow HID protocol even if the card has the fast one\n"
++         "  -B         do not save the old firmware first. Without -B, firmware that is not open-ms213x is\n"
++         "             saved to a file backup-... in the current folder before anything is written\n"
+          "  -n         do not start the new firmware: it starts at the next replug. Without -n a\n"
+          "             card that runs open-ms213x with the reload command starts it right away;\n"
+          "             every other card needs the replug as before\n"
+@@ -957,7 +1035,7 @@ static void usage(void) {
+          "Works with open-ms213x, the stock firmware and the ROM loaders (345f:0001, 534d:2130).");
+     if (HID_ONLY)
+         puts("This build talks through the Windows HID driver, which only has the slow HID protocol:\n"
+-             "about 15 s to write and 22 s to read 62 KiB. Close other programs that use the card first.");
++             "up to a minute each to save, write and check the firmware. Close other programs that use the card first.");
+ }
+ 
+ int main(int argc, char **argv) {
+@@ -965,18 +1043,19 @@ int main(int argc, char **argv) {
+     static uint8_t got[BUF_LEN];
+     const char *serial = NULL, *out = NULL;
+     const struct board *forced = NULL, *target;
+-    int verify_only = 0, compat = 0, no_start = 0, opt, r = -1, fast;
++    int verify_only = 0, compat = 0, no_start = 0, no_backup = 0, opt, r = -1, fast;
+     FILE *outf = NULL;
+     unsigned len;
+     double t0, t1;
+ 
+-    while ((opt = getopt(argc, argv, "s:b:r:vcnh")) != -1) {
++    while ((opt = getopt(argc, argv, "s:b:r:vcnBh")) != -1) {
+         if (opt == 's') serial = optarg;
+         else if (opt == 'b' && (forced = board_by_name(optarg))) ;
+         else if (opt == 'r') out = optarg;
+         else if (opt == 'v') verify_only = 1;
+         else if (opt == 'c') compat = 1;
+         else if (opt == 'n') no_start = 1;
++        else if (opt == 'B') no_backup = 1;
+         else { usage(); return opt == 'h' ? 0 : 2; }
+     }
+     if (argc - optind != (out ? 0 : 1) || (out && verify_only)) { usage(); return 2; }
+@@ -1005,6 +1084,7 @@ int main(int argc, char **argv) {
+     if (HID_ONLY && hid_check()) goto done;
+     if (!out && !verify_only && target->pid == PID_MS2131 && keep_serial(&img, fast)) goto done;
+     if (!out && !verify_only && card.s && card.board && same_header(&img, fast)) goto done;
++    if (!out && !verify_only && !no_backup && save_original(fast)) goto done;
+     len = !out ? img.len : card.s ? S_IMAGE_LEN : FLASH_LEN;
+ 
+     t0 = now();
+diff --git a/tools/pack_fw.py b/tools/pack_fw.py
+index 39fe9c4..1a117ab 100644
+--- a/tools/pack_fw.py
++++ b/tools/pack_fw.py
+@@ -102,6 +102,9 @@ def pack_ms2130s(code: bytes, header: bytes = make_header(0x8000)) -> bytes:
+     if not 0 < len(code) <= MS2130S_LINK_MAX:
+         raise ValueError(f"MS2130S flat link must fit in {MS2130S_LINK_MAX:#x} bytes")
+     flat = code.ljust(0x10000, b"\xff")
++    # As in stock images: the end of each upper window repeats the end of the lower half. Nothing here uses it
++    # (above the link limit), but libre213x's flashers refuse an image without it.
++    flat = flat[:0xFFD0] + flat[0x7FD0:0x8000]
+     payload = flat + flat[0x8000:]
+     return header + payload + struct.pack(">HH", calc_header_csum(header), calc_code_csum(payload))
+ 

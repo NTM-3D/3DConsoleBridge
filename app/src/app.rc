@@ -1,0 +1,4 @@
+// 3DConsoleBridge-SR resource file
+// Icon: copy your icon to assets/icon.ico and uncomment the line below.
+#include "resource.h"
+IDI_APP_ICON ICON "../assets/icon.ico"

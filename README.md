@@ -1,166 +1,177 @@
 # 3DConsoleBridge
 
-3DConsoleBridge is a project that lets you play native 3D console games (from PS3, PS4, Xbox 360, etc.) on modern glasses-free 3D displays. It uses affordable off-the-shelf hardware and a chain of open software tools to capture the 3D HDMI output from consoles, process it, and make it compatible with glasses-free 3D screens.
+3DConsoleBridge lets you play native 3D console games (PS3, PS4, Xbox 360 and others) on modern 3D displays: glasses-free screens, AR glasses, and 3D TVs and monitors. A cheap HDMI capture card with custom firmware brings the console's full 3D signal to the PC, and one Windows program shows it on your display.
 
-The setup works without modifying the console, and also makes it possible to record or stream gameplay using standard software like OBS.
+It works without modifying the console, and you can still record or stream with standard software such as OBS. How it all works, and what was tried on the way, is in the [technical notes](TECHNICAL.md).
+
+> [!CAUTION]
+> **Flashing firmware is risky and can permanently break (brick) your capture card.** It may also void the warranty.
+> - You do it entirely at your own risk. I can't promise that it works on your card, or that a broken card can be rescued.
+> - The firmware and tools come as they are, without any warranty. I am not liable for damaged devices, lost data or anything else that results from using them.
+> - Back up the original firmware first, and keep the backup.
+> - Use only the file made for the exact chip in your card. The MS2130 and MS2130S files are not interchangeable.
+> - Don't unplug the card or turn off the PC while it is being flashed.
+>
+> If you can't accept losing the card, don't flash it.
+
+> **Looking for the old files?** The ShaderGlass shader, the EDID patcher and the earlier firmware are in the [`legacy` branch](https://github.com/NTM-3D/3DConsoleBridge/tree/legacy), with their original guide. This repository also replaces [3DConsoleBridge-SR](https://github.com/NTM-3D/3DConsoleBridge-SR) and [3DConsoleBridge-AR](https://github.com/NTM-3D/3DConsoleBridge-AR).
+
+<table>
+  <tr>
+    <td><img src="Images/main_window.png" width="200" alt="Main window of 3DConsoleBridge"></td>
+    <td><img src="Images/overlay_3d.png" width="495" alt="3D game with the overlay, one image per eye"></td>
+  </tr>
+  <tr>
+    <td>Main window</td>
+    <td>A 720p 3D game in Half Side by Side, with the overlay on</td>
+  </tr>
+</table>
 
 ---
 
 ## Table of contents
 
-- [Firmware patching guide](#firmware-patching-guide)
-- [EDID emulator option](#edid-emulator-option)
+- [What's new](#whats-new)
+- [What you need](#what-you-need)
 - [Hardware connection](#hardware-connection)
-- [ShaderGlass setup](#shaderglass-setup)
-- [3DToElse_NTM3D details](#3dtoelse_ntm3d-details)
-- [NTM3D EDID details](#ntm3d-edid-details)
+- [Flash the capture card](#flash-the-capture-card)
+- [Use 3DConsoleBridge](#use-3dconsolebridge)
 - [Record using OBS](#record-using-obs)
 - [3D TV size settings](#3d-tv-size-settings)
+- [EDID details](#edid-details)
 - [Demo videos](#demo-videos)
 - [Hardware examples](#hardware-examples)
+- [Build it yourself](#build-it-yourself)
 - [Credits](#credits)
+- [Licence](#licence)
 
 ---
 
-## Firmware patching guide
+## What's new
 
-> **⚠️ Warning:** Flashing any firmware is at your own risk. Make backups and verify hardware compatibility before proceeding!
-
-### Download ms213x_flash
-
-Download the MS213x/MS213xS firmware flasher from [steve-m/ms213x_flash](https://github.com/steve-m/ms213x_flash).
-
-### 1. Backup your firmware
-Run:
-```
-ms213x_flash.exe
-```
-This will create a backup of your capture card’s firmware (e.g. `backup.bin`).
-
-### 2. Patch firmware using MS213x_edid_patcher.py
-Run:
-```
-python3 MS213x_edid_patcher.py backup.bin NTM3D_edid.bin backup_patched.bin
-```
-`backup.bin` is the firmware you just dumped.  
-`NTM3D_edid.bin` is included in the repo. But you can use any 256 byte EDID.  
-`backup_patched.bin` is the new firmware with the custom EDID.
-
-### 3. Flash the patched firmware
-Flash the patched firmware:
-```
-ms213x_flash.exe -w backup_patched.bin
-```
-
-### Option: Use the premade firmware file
-You can also use the premade firmware file `NTM3D_firmware.bin` provided in this repository to patch your MS2130, do not patch a MS2130S with this file!  
-This file is based on the firmware from [this comment](https://github.com/awawa-dev/HyperHDR/discussions/499?sort=new#discussioncomment-15833082) that is itself based on the original from [awawa-dev/HyperHDR/discussions/729](https://github.com/awawa-dev/HyperHDR/discussions/729) but with the EDID `NTM3D_edid.bin` patched in.
-
-So it includes all fixes from HyperHDR and has the sharpening filter disabled. Read the linked threads for more information.
->Changelog:
-> * fixed issue with very dark captured video
-> * fixed issue when video source uses limited YUV color space
-> * add missing modes e.g. 1080p24, 1080p120... reported to the display
-> * ms2130 now reports HDR support
-> * ms2130 now reports LLDV support
->
->Latency test:
-> * 1080p60 => ~66ms
-> * 1080p120 => ~49ms
+| | Before | Now |
+|---|---|---|
+| **1080p 3D from the card** | Squeezed into 1920x1080 | 1920x2206, at the console's own 23.976 fps |
+| **720p 3D from the card** | Squeezed into the normal capture sizes | 1280x1470, at the console's own 59.94 fps |
+| **Firmware** | Original firmware with a changed EDID | Custom firmware based on open-ms213x, with the 3D EDID built in |
+| **Programs** | ShaderGlass, or separate SR and AR programs | One program for all displays |
+| **Switching between 2D and 3D** | By hand, with a key | Automatic |
+| **Sound** | Not handled by the SR and AR programs | Played with the picture |
 
 ---
 
-## EDID emulator option
+## What you need
 
-If you already have a capture card and want to use that. You can use an external EDID emulator instead to trick the console to output 3D.
-Using an cheap EDID emulator, you can overwrite the EDID that it comes with using ToastyX’s [EDID/DisplayID Writer tool](https://www.monitortests.com/forum/Thread-EDID-DisplayID-Writer).
-
-Flash `NTM3D_edid.bin` to advertise the same features as when using the firmware above.
+- A PS3, PS4, Xbox 360 or other console with 3D games.
+- A USB 3.0 capture card with a MacroSilicon **MS2130** or **MS2130S** chip, on a USB 3.0 port. The full 3D sizes don't fit through USB 2.0.
+- A PC with Windows 10 version 1809 or later and a DirectX 11 graphics card.
+- A display:
+  - a glasses-free display with [LeiaSR](https://github.com/LeiaInc/LeiaSR-Runtime/releases) or [DisplayXR](https://github.com/DisplayXR/displayxr-runtime/releases),
+  - AR glasses that take full side-by-side 3D, such as XREAL,
+  - or a 3D TV or monitor.
 
 ---
 
 ## Hardware connection
 
-**MS2130S capture card setup:**
+> **Tip:** Plug the card straight into its own USB 3 port, not into a hub. If frames go missing or the card drops off USB, try another port and cable first.
+
+**MS2130S capture card:**
 ```
-PS3/PS4/Xbox 360 etc → MS2130S capture card
+PS3/PS4/Xbox 360 etc → MS2130S capture card → PC
 ```
 
-**MS2130 capture card setup:**
+**MS2130 capture card:**
 ```
-PS3/PS4/Xbox 360 etc → HDMI splitter → MS2130 capture card
+PS3/PS4/Xbox 360 etc → HDMI splitter → MS2130 capture card → PC
 ```
 
-**EDID emulator setup:**
+**Another capture card, with an EDID emulator:**
 ```
-PS3/PS4/Xbox 360 etc → HDMI splitter → EDID emulator → Your capture card
+PS3/PS4/Xbox 360 etc → HDMI splitter → EDID emulator → Your capture card → PC
 ```
+
+Another card can't use this firmware, but 3DConsoleBridge also accepts 3D that a card has squeezed into 1920x1080. A cheap EDID emulator makes the console send 3D: write `NTM3D_edid.bin` from the [`legacy` branch](https://github.com/NTM-3D/3DConsoleBridge/tree/legacy) to it with ToastyX's [EDID/DisplayID Writer](https://www.monitortests.com/forum/Thread-EDID-DisplayID-Writer).
 
 ---
 
-## ShaderGlass setup
+## Flash the capture card
 
-1. Follow the guide here:  
-   [ShaderGlass Reddit Guide](https://www.reddit.com/r/Stereo3Dgaming/comments/1qibwpg/friendly_reminder_you_can_use_shaderglass_free_on/)
+> **Tested:** on one PC, both cards ran a 1080p 3D film and the MS2130S also 720p 2D and 3D, for 3 to 5 minutes each without a lost frame. On a second PC the MS2130S lost single frames, and the likely cause is that PC, its USB port or the cable. The card also lost its USB connection once on that PC, during a 1080p 3D film. Its firmware kept running and it came back by itself after 11 seconds, but what broke the connection is still open. The MS2130 has had no long 720p or 2D test yet. See [what has been tested](firmware/README.md#what-has-been-tested).
 
-2. Add [`3DToElse_NTM3D.fx`](3DToElse_NTM3D.fx) from this repo to your ShaderGlass shader folder.
+> **⚠️ Warning:** Flashing can brick your card, and you do it at your own risk, without any warranty or liability from me. Read the [full warning](#3dconsolebridge) at the top first. Keep the backup that the tool makes, and use only the file for your exact chip.
 
-3. Disable 3dGameBridge with CTRL + 2. (Just to make it easier to read the settings menu)
+The same tool flashes both cards. It finds the card, refuses a file made for the other one, saves the original firmware, writes the new one and checks it.
 
-4. Set the input format to Frame Packing. If needed you can change the blanking lines slider to correctly cut out the blanking lines.
+1. Download the firmware from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and unzip it.
+2. Connect only the card you want to flash, and close every program that uses it.
+3. Open PowerShell in the folder and run the line for your card:
 
-5. Set output format to Half and SBS.
+   ```powershell
+   .\tools\open-ms2130-flash.exe ntm3d-MS2130-1.0.bin       # MS2130
+   .\tools\open-ms2130-flash.exe ntm3d-MS2130S-1.0.bin      # MS2130S
+   ```
 
-6. Enable 3DGameBridge with CTRL + 2 to weave the now Half SBS image into 3D.
-   
-7. You can toggle the 3DToElse_NTM3D 3D transformation on/off with key 1. (Only works with performance mode disabled)  
+4. Wait for `Verified: the flash matches the image`. The first time, this takes about three minutes. Don't unplug the card before that.
+5. If the tool asks for it, unplug the card and plug it in again.
 
-Video guide:  
-<a href="https://www.youtube.com/watch?v=kXILnaeH6N4"><img src="https://img.youtube.com/vi/kXILnaeH6N4/0.jpg" width="240">
+Leave the MS2130S connected to a running PC for at least 5 seconds every time you plug it in. Otherwise it has to be flashed again.
+
+Keep the file `backup-....bin` that the tool saves in the folder. It is your card's original firmware and the way back to it. See [firmware/README.md](firmware/README.md#if-something-goes-wrong) if something goes wrong.
+
+### Capture sizes for 3D
+
+| Console sends | Card delivers (YUY2, USB 3.0) |
+|---|---|
+| 1080p 3D frame packing, 23.976 or 24 Hz | 1920x2206: both eyes, the 45 blank lines between them, and one black line |
+| 720p 3D frame packing, 59.94 or 60 Hz | 1280x1470: both eyes and the 30 blank lines between them |
+
+The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is very slightly softened, because the chips can only store 2046 of the 2205 lines and stretch them back.
 
 ---
 
-## 3DToElse_NTM3D details
+## Use 3DConsoleBridge
 
-The modifications comprise of support for frame packed input and half/full input and output for SBS (Side-by-Side) and TaB (Top-and-Bottom). However, keep in mind that ReShade cannot change the display aspect ratio, so the full SBS/TaB support uses letter and pillar boxes.
+1. Download the program from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and start `3DConsoleBridge.exe`. It picks the capture card by itself.
+2. Pick the output mode and the display.
+3. Press **Start**.
 
-The frame packed input format differ from TaB input in that it will remove the blanking line and correctly scale each eye to compensate for the removed lines.
+- **Detects 3D by itself.** It follows the console between 2D and 3D, and recognises Frame Packing, Half Side-by-Side and Half Top-and-Bottom.
+- **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. You can change them while playing.
+- **Switches your display** to the best resolution and refresh rate for 1080p 3D and for 720p 3D, or to the ones you choose, and back afterwards.
+- **Remembers your choices per display:** the output and both resolutions, so AR glasses and a TV can share one PC.
+- **Keeps the aspect ratio** on every display.
+- **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.
+- **Plays the sound** of the card on the default speaker in Windows, in time with the picture.
+- **Overlay** with measured values only: input format and size, frame rate, the display's true refresh rate, latency, and lost, skipped and uneven frames. In 3D it floats slightly in front of the picture.
+- **Recovers by itself** when the signal changes or breaks. If the card is disconnected, playback carries on once it is back.
+- **Portable.** It is one file with nothing to install, and it saves its settings only in its own folder. If something goes wrong, turn on **Advanced > Debug log** and attach `3DConsoleBridge.log` to your issue.
 
----
+| Key | Action |
+|---|---|
+| `1` | Show the opposite of what was detected (2D/3D), until the console next changes |
+| `2` | Overlay on/off |
+| `Esc` | Stop |
 
-## NTM3D EDID details
+So far it has been used on a glasses-free monitor, with both LeiaSR and DisplayXR, on XREAL glasses, and on a passive 3D 4K TV from LG with Row Interlaced. Reports from other 3D TVs and monitors are welcome.
 
-`NTM3D_edid.bin` is based on the EDID from the HyperHDR firmware, with the 3D parts extracted from my LG 65UF852V. Some settings were adjusted to better suit the use of 3D.  
-
-Also made it so it identifies as an Acer Passive 3D display to the 3D Vision driver, making it output interlaced 3D Vision that can be transformed into half SBS using [3DVision4All](https://github.com/oneup03/3DVision4All).
-
-If you want to inspect the EDID, make changes, or create your own, I can recommend [AW EDID Editor](https://www.analogway.com/products/aw-edid-editor).
+[More about the program](app/README.md): sound, stutter, refresh rates and how detection works.
 
 ---
 
 ## Record using OBS
 
-To record or stream gameplay, start an additional ShaderGlass instance *without* 3DGameBridge activated.
-Capture the output window of ShaderGlass using OBS.
-
-1. **Enable multiple apps to use the camera:**  
-   On Windows 11, you must enable multiple applications to access your capture card/camera device so you can start two instances of ShaderGlass. See guide: [Enable or Disable Multiple Apps to Use Camera in Windows 11](https://www.elevenforum.com/t/enable-or-disable-multiple-apps-to-use-camera-in-windows-11.31199/)
-
-2. **Use Game Capture in OBS:**  
-   To ensure that ReShade shader effects are captured correctly, select **Game Capture** mode in OBS when grabbing the ShaderGlass window.
+The card still offers its normal sizes, so OBS can use it directly as a video capture device. To play in 3DConsoleBridge and record at the same time, let several programs use the card: [Enable or Disable Multiple Apps to Use Camera in Windows 11](https://www.elevenforum.com/t/enable-or-disable-multiple-apps-to-use-camera-in-windows-11.31199/).
 
 ---
 
 ## 3D TV size settings
 
-`NTM3D_edid.bin` presents as a 24 inch TV. This was chosen to match the original PS3 3D display size, the screen most developers probably made sure their games looked correct on. The PS3, and likely other consoles, use the TV screen size EDID value to scale 3D depth.
-If you always thought that the 3D was weak on the PS3 you probably had this set to the "correct" size for your TV.
+The card presents itself as a 24 inch TV. This was chosen to match the original PS3 3D display, the screen most developers probably made sure their games looked correct on. The PS3, and likely other consoles, use the TV size to scale the 3D depth. If you always thought that the 3D was weak on the PS3, you probably had this set to the "correct" size for your TV.
 
-Please watch the God of War: Chains of Olympus video below as an example of strong 3D depth, it was played using 17 inches.
+The God of War: Chains of Olympus video below is an example of strong 3D depth. It was played using 17 inches.
 
-The following images show the difference between selecting 17 inch, 27 inch, and 47 inch respectively. No other settings have been changed.
-
-**Previews:**
+These images show the difference between 17, 27 and 47 inches. No other settings have been changed.
 
 - **17 inch:**  
   ![17 Inch Freeview](Images/17inch_freeview.jpg)  
@@ -178,7 +189,17 @@ Feel free to experiment with the TV size setting on the PS3. In my limited testi
 
 ---
 
+## EDID details
+
+The EDID tells the console what the "TV" can do. It is built into the firmware, so there is nothing to load separately. It is based on the EDID from the HyperHDR firmware, with the 3D parts extracted from my LG 65UF852V, and some settings adjusted to better suit the use of 3D.
+
+It also identifies as an Acer Passive 3D display to the 3D Vision driver, making it output interlaced 3D Vision that can be transformed into half SBS using [3DVision4All](https://github.com/oneup03/3DVision4All).
+
+---
+
 ## Demo videos
+
+> These videos were made with the [legacy version](https://github.com/NTM-3D/3DConsoleBridge/tree/legacy). The new version delivers the full 3D resolution, so it should look sharper than this.
 
 ### Xbox 360
 <table>
@@ -298,18 +319,30 @@ HDMI splitter that will strip HDCP:
 
 ---
 
+## Build it yourself
+
+- **3DConsoleBridge:** see [app/README.md](app/README.md#building).
+- **Firmware:** see [firmware/README.md](firmware/README.md#source-and-licence).
+
+[TECHNICAL.md](TECHNICAL.md) explains how the firmware and the program work, what was tried, what did not work, and why the current solutions were chosen.
+
+---
+
 ## Credits
 
+- [open-ms213x by columna1](https://github.com/columna1/open-ms213x), the open firmware that ours is based on
+- [ms213x_flash](https://github.com/steve-m/ms213x_flash) and [ms2130_patcher](https://github.com/steve-m/ms2130_patcher) by steve-m
+- HyperHDR discussions [#729](https://github.com/awawa-dev/HyperHDR/discussions/729) and [#499](https://github.com/awawa-dev/HyperHDR/discussions/499?sort=new#discussioncomment-15833082)
 - [3DToElse.fx (BlueSkyDefender)](https://github.com/BlueSkyDefender/Depth3D/blob/master/Other%20%20Shaders/3DToElse.fx)
-- [ShaderGlass by mausimus](https://github.com/mausimus/ShaderGlass)
-- [ShaderGlass guide discussion](https://www.reddit.com/r/Stereo3Dgaming/comments/1qibwpg/friendly_reminder_you_can_use_shaderglass_free_on/)
-- [ms213x_flash](https://github.com/steve-m/ms213x_flash)
-- [ms2130_patcher](https://github.com/steve-m/ms2130_patcher)
-- [HyperHDR discussion #729](https://github.com/awawa-dev/HyperHDR/discussions/729)
-- [HyperHDR discussion #499](https://github.com/awawa-dev/HyperHDR/discussions/499?sort=new#discussioncomment-15833082)
-- [EDID DisplayID Writer](https://www.monitortests.com/forum/Thread-EDID-DisplayID-Writer)
-- [Enable or Disable Multiple Apps to Use Camera in Windows 11](https://www.elevenforum.com/t/enable-or-disable-multiple-apps-to-use-camera-in-windows-11.31199/)
-- [AW EDID Editor](https://www.analogway.com/products/aw-edid-editor)
+- [3D-Skills by oneup03](https://github.com/oneup03/3D-Skills)
+- [SR-lib by bo3b](https://github.com/bo3b/SR-lib) and the [LeiaSR SDK](https://github.com/LeiaInc/LeiaSR-Runtime)
+- [DisplayXR](https://github.com/DisplayXR/displayxr-extensions) and the [OpenXR SDK](https://github.com/KhronosGroup/OpenXR-SDK)
+- [Dear ImGui](https://github.com/ocornut/imgui)
+- [EDID/DisplayID Writer](https://www.monitortests.com/forum/Thread-EDID-DisplayID-Writer) and [AW EDID Editor](https://www.analogway.com/products/aw-edid-editor)
+
+## Licence
+
+This repository is under the [GPL-3.0](LICENSE). The firmware in `firmware/` is based on open-ms213x and is under the [MIT licence](firmware/LICENSE).
 
 ---
 
