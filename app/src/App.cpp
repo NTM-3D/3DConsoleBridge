@@ -1263,7 +1263,8 @@ double App::NextRefresh() {
         "last frame from the card %.1f ms ago", m_refresh.Steps() - 1, t.cpu, t.weave, t.gpu,
         (seen - m_capture->LastArrival()) * 1000.0);
   }
-  m_drawAhead.Note(m_refresh.Steps(), seen);
+  if (seen > m_steadySinceSec)
+    m_drawAhead.Note(m_refresh.Steps(), seen);
   if (m_drawAhead.Queue() != m_queue) {
     m_queue = m_drawAhead.Queue();
     m_renderer->SetQueue(m_queue);
@@ -1286,6 +1287,13 @@ void App::RenderOutput() {
   // How long every picture stays on screen decides whether motion looks smooth.
   const double now = NextRefresh();
   const int missed = m_refresh.Steps() - 1; // -1 takes back one that was none
+  UINT inputWidth = 0, inputHeight = 0;
+  m_capture->SetInputGone(m_signal.Answers() && !m_signal.Get(inputWidth, inputHeight));
+  if (m_capture->NoSignal()) { // nothing counts until shortly after it is back
+    m_latencyMs = 0.0;
+    m_settledSec = std::max(m_settledSec, now + 1.0);
+    m_steadySinceSec = std::max(m_steadySinceSec, now + 1.0);
+  }
   m_held += m_refresh.Steps();
   m_missedInHold += missed;
   m_onScreen += m_refresh.Steps() - m_nextShare;
@@ -1778,19 +1786,27 @@ void App::RenderStatus() {
   } else if (!m_frame) {
     title = "Waiting for the first frame";
     detail = m_openFormat.name;
+  } else if (m_capture->NoSignal()) {
+    title = "No signal";
+    detail = "Waiting for the console";
   } else {
     // The lines of one eye, which is what people call the resolution.
-    UINT lines = m_frame->height;
+    UINT width = 0, lines = m_frame->height;
     if (layout == StereoLayout::FramePacking || IsFullTopAndBottomSize(m_frame->width, lines))
       lines = m_frame->width == 1280 ? 720 : 1080;
+    else if (!m_signal.Get(width, lines)) // the card may capture it in another size
+      lines = m_frame->height;
     title = std::to_string(lines) + (stereo ? "p 3D" : "p 2D");
     char text[96];
-    snprintf(text, sizeof(text), "%s%.3f fps%s",
+    char rate[32] = "measuring the frame rate";
+    if (const double fps = m_capture->MeasuredFps())
+      snprintf(rate, sizeof(rate), "%.3f fps", fps);
+    snprintf(text, sizeof(text), "%s%s%s",
              layout == StereoLayout::FramePacking   ? "Frame packing, "
              : layout == StereoLayout::SideBySide   ? "Side by side, "
              : layout == StereoLayout::TopAndBottom ? "Top and bottom, "
                                                     : "",
-             m_capture->MeasuredFps(), m_override ? " (key 1)" : "");
+             rate, m_override ? " (key 1)" : "");
     detail = text;
   }
   const float left = px(kMargin + 16.0f);
@@ -1835,9 +1851,25 @@ void App::RenderOverlay() {
     snprintf(full, sizeof(full), "%s%-18s%.24s", text.empty() ? "" : "\n", name, value);
     text += full;
   };
-  line("Capture", "%s", FormatText().c_str());
-  line("Frame size", "%u x %u", m_frame ? m_frame->width : 0, m_frame ? m_frame->height : 0);
-  line("Frame rate", "%.3f fps", m_capture->MeasuredFps());
+  // "-" without a signal, and "measuring" until a value can be relied on.
+  const bool noSignal = m_capture->NoSignal();
+  const auto measured = [&](const char *name, const char *format, double value) {
+    if (noSignal)
+      line(name, "-");
+    else if (value > 0.0)
+      line(name, format, value);
+    else
+      line(name, "measuring");
+  };
+  line("Capture", "%s", noSignal ? "no signal" : FormatText().c_str());
+  // What the console sends. The card may capture it in another size.
+  UINT width = m_frame ? m_frame->width : 0, height = m_frame ? m_frame->height : 0;
+  const bool known = m_signal.Answers() ? m_signal.GetSettled(width, height) : width != 0;
+  if (known && !noSignal)
+    line("Frame size", "%u x %u", width, height);
+  else
+    measured("Frame size", "", 0.0);
+  measured("Frame rate", "%.3f fps", m_capture->MeasuredFps());
   line("Display", "%ld x %ld", m_outputRect.right - m_outputRect.left,
        m_outputRect.bottom - m_outputRect.top);
   if (const double length = RefreshLength())
@@ -1848,8 +1880,10 @@ void App::RenderOverlay() {
   if (!m_outputVersion.empty())
     line("Runtime", "%s", m_outputVersion.c_str());
   line("Blending", m_blend ? "on" : "off");
-  line("Latency", "%.1f ms", m_latencyMs);
-  if (m_sound.Delay() > 0.0)
+  measured("Latency", "%.1f ms", m_latencyMs);
+  if (noSignal && m_playSound)
+    line("Sound latency", "-");
+  else if (m_sound.Delay() > 0.0)
     line("Sound latency", "%.1f ms", m_sound.Delay() * 1000.0);
   else
     line("Sound latency", m_playSound ? "no sound" : "off");
@@ -1859,10 +1893,14 @@ void App::RenderOverlay() {
   line("Missed refreshes", "%u", m_missedRefreshes);
 
   ImDrawList *list = ImGui::GetForegroundDrawList();
-  // As wide as the longest line can get, so that it never changes.
-  const float width = ImGui::CalcTextSize("0").x * 42.0f, height = ImGui::CalcTextSize(text.c_str()).y;
-  const ImVec2 corner(float(kOverlayWidth) - width - 64.0f, 40.0f);
-  list->AddRectFilled(corner, ImVec2(corner.x + width + 24.0f, corner.y + height + 24.0f),
+  // Wide enough for every number, so that it changes only with the names in it.
+  if (!noSignal || m_overlayChars == 0)
+    m_overlayChars = 18 + static_cast<int>(std::max({size_t(11), FormatText().size(),
+                                                     strlen(OutputModeName(m_outputMode)),
+                                                     std::min<size_t>(m_outputVersion.size(), 24)}));
+  const ImVec2 size(ImGui::CalcTextSize("0").x * m_overlayChars, ImGui::CalcTextSize(text.c_str()).y);
+  const ImVec2 corner(float(kOverlayWidth) - size.x - 64.0f, 40.0f);
+  list->AddRectFilled(corner, ImVec2(corner.x + size.x + 24.0f, corner.y + size.y + 24.0f),
                       IM_COL32(0, 0, 0, 150), 6.0f);
   list->AddText(ImVec2(corner.x + 12.0f, corner.y + 12.0f), IM_COL32_WHITE, text.c_str());
   ImGui::Render();

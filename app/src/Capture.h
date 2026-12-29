@@ -69,7 +69,9 @@ public:
   double FrameInterval(); // of the source, measured, in seconds
   bool RateKnown();       // whether that was measured for long enough to rely on
   double LastArrival() const { return m_lastArrivalSec; }
-  double MeasuredFps();   // frames that really arrived, over the last seconds
+  double MeasuredFps();   // frames that really arrived, over the last seconds, 0 = not known yet
+  bool NoSignal();        // no frames, or only the few that cards send without a console
+  void SetInputGone(bool gone) { m_inputGone = gone; } // what the card itself says
 
   // An error code once Windows reported that the stream broke, otherwise S_OK.
   HRESULT Error() const { return m_error; }
@@ -108,6 +110,10 @@ private:
   struct Gap { double seconds; int missing; };
   std::deque<Gap> m_gaps; // between the last few timestamps
   LateAllowance m_allowance;
+  SignalWatch m_watch;
+  bool m_wasGone = false;
+  std::atomic<bool> m_inputGone{false};
+  double m_formatInterval = 1.0 / 60.0; // what the opened format promises
   RateMeter m_rate{30.0};          // of the source, with the lost frames counted
   RateMeter m_arrivals{30.0};      // of the frames that arrived
 
@@ -118,5 +124,5 @@ private:
   double m_qpcFrequency = 1.0;
   std::atomic<double> m_lastArrivalSec{0.0};
   double m_openedSec = 0.0;
-  double m_firstSec = 0.0; // when the first frame came
+  double m_firstSec = 0.0; // when the first frame came, or the signal came back
 };

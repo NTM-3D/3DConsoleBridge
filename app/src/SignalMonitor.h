@@ -19,6 +19,12 @@ public:
 
   // Size of the HDMI input. False when unknown or when there is no signal.
   bool Get(UINT &width, UINT &height) const;
+  // The same once it has stayed for a while. Right after a change the card measures wrong.
+  bool GetSettled(UINT &width, UINT &height) const {
+    return Get(width, height) && GetTickCount64() - m_changed > 2500;
+  }
+  // Whether the card answers, so that Get() is false only without a signal.
+  bool Answers() const { return m_answers; }
   // Whether the card keeps the shape of the input and adds black borders when it
   // is captured in another size, instead of stretching it.
   bool KeepsShape() const { return m_keepsShape; }
@@ -34,6 +40,8 @@ private:
   std::wstring m_captureLink;
   HANDLE m_stopEvent = nullptr;
   std::atomic<uint32_t> m_size{0}; // width << 16 | height
+  std::atomic<UINT64> m_changed{0}; // when the size changed
+  std::atomic<bool> m_answers{false};
   std::atomic<bool> m_keepsShape{false};
   std::atomic<bool> m_wantJumps{false};
   std::atomic<UINT64> m_asked{0};

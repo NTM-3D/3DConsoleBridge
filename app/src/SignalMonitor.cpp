@@ -125,9 +125,11 @@ void SignalMonitor::Run() {
     bool keepsShape = false;
     m_asked = GetTickCount64();
     if (ReadStatus(h, size, keepsShape)) {
-      if (size != m_size)
+      if (size != m_size) {
         Log("Card reports input %ux%u%s", size >> 16, size & 0xFFFF,
             keepsShape ? ", borders on" : "");
+        m_changed = GetTickCount64();
+      }
       m_keepsShape = keepsShape;
       BYTE page[9];
       if (pages == 0)
@@ -135,6 +137,7 @@ void SignalMonitor::Run() {
       if (m_wantJumps.exchange(false) && pages > 19 && ReadPage(h, 19, page))
         Log("Card lost step with the console %u times so far (counts to 255)", page[3]);
       m_size = size;
+      m_answers = true;
       failures = 0;
     } else {
       ++failures;
@@ -142,6 +145,7 @@ void SignalMonitor::Run() {
     if (WaitForSingleObject(m_stopEvent, kPollMs) != WAIT_TIMEOUT)
       break;
   }
+  m_answers = false;
   m_size = 0;
   CloseHandle(h);
 }

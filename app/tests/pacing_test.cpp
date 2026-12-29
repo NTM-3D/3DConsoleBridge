@@ -263,6 +263,30 @@ bool CheckDrawAhead(const char *name, double slowMs, double every, int expectedQ
   return ok;
 }
 
+// The gaps are from a real log of a game being started: the card sends 8.4 frames per
+// second without a signal. Single lost frames are no lost signal.
+bool CheckSignalWatch() {
+  SignalWatch watch;
+  bool ok = true;
+  const auto add = [&](int count, double gap, bool goneAfter) {
+    for (int i = 0; i < count; ++i)
+      watch.Add(gap);
+    ok = ok && watch.Gone() == goneAfter;
+  };
+  add(100, 1 / 59.94, false);
+  add(1, 2 / 59.94, false); // one frame lost
+  add(1, 4 / 23.976, false); // three film frames lost
+  add(100, 1 / 23.976, false);
+  add(1, 0.35, true);
+  add(20, 0.117, true);
+  add(9, 1 / 59.94, true);
+  add(1, 1 / 59.94, false);
+  add(1, 0.208, false);
+  add(1, 0.208, true); // the second one in a row
+  printf("No signal is told from lost frames %s\n", ok ? "ok" : "WRONG");
+  return ok;
+}
+
 // Blended playback: every picture has to get the same share of the screen time.
 bool CheckBlending(double fps, double hz, bool expected) {
   std::mt19937 random(3);
@@ -332,6 +356,7 @@ int main() {
   ok = CheckSteps() && ok;
   ok = CheckLosses() && ok;
   ok = CheckOverload() && ok;
+  ok = CheckSignalWatch() && ok;
   ok = CheckDrawAhead("GPU slow now and then", 10.0, 2.3, 2) && ok;
   ok = CheckDrawAhead("Fast PC", 3.0, 2.3, 1) && ok;
   ok = CheckDrawAhead("Too slow for drawing late", 6.0, 2.3, 1) && ok;

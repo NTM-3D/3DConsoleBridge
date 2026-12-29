@@ -191,6 +191,7 @@ private:
   double m_steadySinceSec = 0.0; // pacing counts from shortly after the last change
   UINT32 m_missedRefreshes = 0;
   UINT32 m_uneven = 0;
+  int m_overlayChars = 0;   // width of the overlay
   double m_latencyMs = 0.0; // from the card to the screen
   UINT32 m_loggedCounters[4] = {};
   double m_settledSec = 0.0; // skipped pictures count from then on

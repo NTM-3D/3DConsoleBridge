@@ -267,7 +267,10 @@ bool Capture::StartDevice(const std::wstring &symbolicLink, const CaptureFormat 
     m_width = format.width;
     m_height = format.height;
     m_lastTimestamp = 0;
-    m_clock.Reset(double(format.fpsDenominator) / std::max(1u, format.fpsNumerator));
+    m_formatInterval = double(format.fpsDenominator) / std::max(1u, format.fpsNumerator);
+    m_clock.Reset(m_formatInterval);
+    m_watch.Reset();
+    m_wasGone = false;
     m_stamps = m_clock;
     m_gaps.clear();
     m_allowance.Reset();
@@ -354,6 +357,24 @@ int Capture::CountSteps(LONGLONG timestamp) {
   m_stamps.Tick(timestamp * 1e-7 + 1.0);
   if (first || seconds <= 0.0)
     return 1;
+  // Without a signal nothing is lost, and nothing can be measured. All starts anew after it.
+  const bool gone = m_watch.Add(seconds) || m_inputGone;
+  if (gone || m_wasGone) {
+    if (!m_wasGone && !m_gaps.empty() && m_gaps.back().seconds > 0.1)
+      m_missingFromCard -= m_gaps.back().missing; // that was the signal going, too
+    if (gone != m_wasGone)
+      Log(gone ? "No signal" : "The signal is back");
+    m_wasGone = gone;
+    m_firstSec = m_lastArrivalSec;
+    m_stamps.Reset(m_formatInterval);
+    m_clock.Reset(m_formatInterval);
+    m_allowance.Reset();
+    m_gaps.clear();
+    m_rate.Reset();
+    m_arrivals.Reset();
+    m_stamps.Tick(timestamp * 1e-7 + 1.0);
+    return 1;
+  }
   m_gaps.push_back({seconds, m_stamps.Steps() - 1});
   m_missingFromCard += m_gaps.back().missing;
   if (m_gaps.size() > 15)
@@ -371,6 +392,7 @@ int Capture::CountSteps(LONGLONG timestamp) {
       m_stamps.Reset(usual);
       m_clock.Reset(usual);
       m_rate.Reset();
+      m_arrivals.Reset();
       for (const Gap &g : m_gaps) // none of these was lost
         m_missingFromCard -= g.missing;
       m_gaps.clear();
@@ -487,5 +509,13 @@ bool Capture::RateKnown() {
 
 double Capture::MeasuredFps() {
   std::lock_guard<std::mutex> guard(m_lock);
-  return m_arrivals.Interval() > 0.0 ? 1.0 / m_arrivals.Interval() : 0.0;
+  return m_arrivals.Seconds() > 2.0 ? 1.0 / m_arrivals.Interval() : 0.0;
+}
+
+bool Capture::NoSignal() {
+  LARGE_INTEGER now;
+  QueryPerformanceCounter(&now);
+  std::lock_guard<std::mutex> guard(m_lock);
+  return m_wasGone || m_inputGone ||
+         (m_received > 0 && now.QuadPart / m_qpcFrequency - m_lastArrivalSec > SignalWatch::kSilence);
 }

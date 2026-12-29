@@ -48,7 +48,9 @@ The sound of the capture card is heard on the speaker that is the default one in
 
 ### Stutter and lost frames
 
-Press **2** for the overlay. In 3D it floats slightly in front of the picture, by as much as you choose with **Advanced > Overlay pop-out**. All rates in it are measured. The display's rate comes from timing its refreshes, because Windows only reports what it was asked for. **Latency** is the time from the card handing over a frame until the refresh that shows it.
+Press **2** for the overlay. In 3D it floats slightly in front of the picture, by as much as you choose with **Advanced > Overlay pop-out**. All rates in it are measured. **Frame size** is what the console sends, if the card runs our firmware, and otherwise what the card delivers. The display's rate comes from timing its refreshes, because Windows only reports what it was asked for. **Latency** is the time from the card handing over a frame until the refresh that shows it.
+
+While the console sends nothing, such as when a game switches the mode, the overlay says "no signal" and none of the counters below move. Everything is measured anew after that, which takes about 3 seconds.
 
 - **Lost frames**: the card's own timestamps have a gap, so the frame never reached the PC. Look at the USB port, cable or firmware.
 - **Skipped frames**: the frame arrived, but was never shown. Counted from two seconds after the start or a switch of the display.

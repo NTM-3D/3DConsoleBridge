@@ -126,7 +126,7 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 - **Keeps the aspect ratio** on every display.
 - **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.
 - **Plays the sound** of the card on the default speaker in Windows, in time with the picture.
-- **Overlay** with measured values only: input format, frame rate, the display's true refresh rate, latency, and lost, skipped and uneven frames. In 3D it floats slightly in front of the picture.
+- **Overlay** with measured values only: input format and size, frame rate, the display's true refresh rate, latency, and lost, skipped and uneven frames. In 3D it floats slightly in front of the picture.
 - **Recovers by itself** when the signal changes or breaks, and writes a log, `3DConsoleBridge.log`.
 
 | Key | Action |

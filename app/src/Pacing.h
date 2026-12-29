@@ -165,6 +165,31 @@ private:
   bool m_known = false;
 };
 
+// Tells whether the console sends a picture, from the time between frames. Without one,
+// cards send nothing or a few frames per second, far fewer than any video has.
+class SignalWatch {
+public:
+  static constexpr double kSilence = 0.25; // as long as this without a frame is no signal
+  void Reset() { *this = SignalWatch(); }
+  // `gap` is the time since the last frame. Returns whether there is no signal.
+  bool Add(double gap) {
+    const bool slow = gap > 0.1; // or some lost frames, if it is only one gap
+    if (gap >= kSilence || (slow && m_slow))
+      m_gone = true;
+    m_slow = slow;
+    m_steady = slow ? 0 : m_steady + 1;
+    if (m_steady >= 10)
+      m_gone = false;
+    return m_gone;
+  }
+  bool Gone() const { return m_gone; }
+
+private:
+  bool m_gone = false;
+  bool m_slow = false;
+  int m_steady = 0; // frames in a row that came as fast as video
+};
+
 // Video comes at one of a few rates, which are closer to the truth than a measurement
 // that is nearly there. Anything else stays as measured.
 inline double VideoInterval(double measured) {
@@ -279,7 +304,8 @@ public:
       m_lateFrom = m_lateFailed ? 1e300 : now + 60.0;
       m_lateFailed = true;
     } else {
-      if (m_misses.size() < 3 || m_queue == 2)
+      // One moment in which the PC was busy is not worth the delay, however many it cost.
+      if (m_misses.size() < 3 || now - m_misses.front() < 1.0 || m_queue == 2)
         return;
       m_queue = 2;
     }
