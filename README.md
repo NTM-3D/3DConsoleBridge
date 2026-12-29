@@ -108,8 +108,8 @@ The same tool flashes both cards. It finds the card, refuses a file made for the
 3. Open PowerShell in the folder and run the line for your card:
 
    ```powershell
-   .\tools\open-ms2130-flash.exe ntm3d-MS2130-1.0.bin       # MS2130
-   .\tools\open-ms2130-flash.exe ntm3d-MS2130S-1.0.bin      # MS2130S
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.0.bin       # MS2130
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.0.bin      # MS2130S
    ```
 
 4. Wait for `Verified: the flash matches the image`. The first time, this takes about three minutes. Don't unplug the card before that.

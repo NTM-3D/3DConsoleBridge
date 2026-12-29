@@ -1,4 +1,4 @@
-# NTM-3D capture firmware 1.0
+# 3DConsoleBridge capture firmware 1.0
 
 > [!CAUTION]
 > **Flashing firmware is risky and can permanently break (brick) your capture card.** It may also void the warranty.
@@ -15,8 +15,8 @@ Firmware for capture cards with the MacroSilicon MS2130 or MS2130S chip. It pass
 
 | Card | USB ID | File |
 |---|---|---|
-| MS2130 | `345f:2130` | `ntm3d-MS2130-1.0.bin` |
-| MS2130S | `345f:2132` | `ntm3d-MS2130S-1.0.bin` |
+| MS2130 | `345f:2130` | `3DConsoleBridge-MS2130-1.0.bin` |
+| MS2130S | `345f:2132` | `3DConsoleBridge-MS2130S-1.0.bin` |
 
 The files are not interchangeable. Device Manager shows the USB ID under Details > Hardware Ids.
 
@@ -40,8 +40,8 @@ saves the original firmware, writes the new one and checks it.
 2. Open PowerShell in this folder and run the line for your card:
 
    ```powershell
-   .\tools\open-ms2130-flash.exe ntm3d-MS2130-1.0.bin       # MS2130
-   .\tools\open-ms2130-flash.exe ntm3d-MS2130S-1.0.bin      # MS2130S
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.0.bin       # MS2130
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.0.bin      # MS2130S
    ```
 
 3. Wait for `Verified: the flash matches the image`. The first time, this takes about three minutes. Don't unplug the card before that.
@@ -58,8 +58,8 @@ the tool instead of the new firmware's. When the card already runs this firmware
   Windows with these cards yet.
 
   ```powershell
-  .\tools\open-ms2130-flash.exe -b ms2130 ntm3d-MS2130-1.0.bin
-  .\tools\open-ms2130-flash.exe -b ms2130s ntm3d-MS2130S-1.0.bin
+  .\tools\open-ms2130-flash.exe -b ms2130 3DConsoleBridge-MS2130-1.0.bin
+  .\tools\open-ms2130-flash.exe -b ms2130s 3DConsoleBridge-MS2130S-1.0.bin
   ```
 
 ## Checking a card
