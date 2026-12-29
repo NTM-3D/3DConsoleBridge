@@ -1,0 +1,125 @@
+#pragma once
+
+#include "DisplayXr.h"
+#include "LeiaWeaver.h"
+#include "StereoDetector.h"
+#include <cstdint>
+#include <d3d11.h>
+#include <dxgi1_3.h>
+#include <vector>
+#include <windows.h>
+#include <wrl/client.h>
+
+using Microsoft::WRL::ComPtr;
+
+// The first seven values are shared with the shader (OutputMode).
+enum class OutputMode {
+  SideBySide = 0,
+  TopAndBottom,
+  RowInterlaced,
+  ColumnInterlaced,
+  Checkerboard,
+  Anaglyph,
+  Flat,
+  LeiaSR,
+  DisplayXR,
+  Count
+};
+const char *OutputModeName(OutputMode mode);
+
+// Whether a side by side or top and bottom display shows each half as it is, or
+// stretches it to the whole screen.
+enum class EyeShape { Automatic, Full, Stretched };
+
+struct RenderSettings {
+  StereoLayout layout = StereoLayout::Mono;
+  OutputMode output = OutputMode::SideBySide;
+  bool swapEyes = false;
+  float trimAbove = 0.0f, trimBelow = 0.0f; // lines to hide next to the frame-packing band
+  EyeShape eyeShape = EyeShape::Automatic;
+  // The picture inside the captured frame, in pixels. All zero = the whole frame.
+  float sourceX = 0.0f, sourceY = 0.0f, sourceWidth = 0.0f, sourceHeight = 0.0f;
+  // The next picture and its share of this refresh, 0 = only the current one.
+  ID3D11ShaderResourceView *next = nullptr;
+  float nextShare = 0.0f;
+  float overlayShift = 0.0f; // of each eye, as a share of its width. More = further in front
+};
+
+class Renderer {
+public:
+  Renderer() = default;
+  ~Renderer();
+
+  bool Initialize(HWND hwndSettings);
+  void ResizeSettings(UINT width, UINT height);
+
+  // For LeiaSR and DisplayXR, Initialize() of theirs must have succeeded before.
+  // Call DestroyOutput() to stop, and also when this fails.
+  bool CreateOutput(HWND hwndOutput, OutputMode mode);
+  void DestroyOutput();
+  LeiaWeaver &Weaver() { return m_weaver; }
+  DisplayXr &Xr() { return m_xr; }
+
+  void BeginSettingsFrame();
+  void EndSettingsFrame(bool waitForVSync);
+
+  // Blocks until the output can take a new frame. Pick the picture after this.
+  void WaitForOutput();
+  // `overlay` may be null. Returns false when nothing could be shown.
+  bool RenderOutputFrame(ID3D11ShaderResourceView *input, ID3D11ShaderResourceView *overlay,
+                         const RenderSettings &settings);
+  // `displayAspect` is the shape of the whole display when `target` isn't the display
+  // itself. 0 means that it is, or that it goes to the display unchanged.
+  void Draw(ID3D11RenderTargetView *target, UINT width, UINT height,
+            ID3D11ShaderResourceView *input, ID3D11ShaderResourceView *overlay,
+            const RenderSettings &settings, float displayAspect = 0.0f);
+
+  // Shrinks a frame for StereoDetector without waiting for the GPU: start one,
+  // then fetch it on a later frame.
+  void StartAnalysis(ID3D11ShaderResourceView *input);
+  bool FetchAnalysis(uint8_t *luma);
+  // The same for some whole lines of the picture, unscaled, four bytes per pixel.
+  void StartReadingLines(ID3D11Texture2D *input, UINT first, UINT count);
+  bool FetchLines(std::vector<uint8_t> &pixels, UINT &width);
+
+  ID3D11Device *Device() const { return m_device.Get(); }
+  ID3D11DeviceContext *Context() const { return m_context.Get(); }
+
+private:
+  bool CreatePipeline();
+  bool CreateViewTexture(UINT width, UINT height);
+  void DrawFullscreen(ID3D11RenderTargetView *target, UINT width, UINT height,
+                      ID3D11PixelShader *shader, ID3D11ShaderResourceView *input,
+                      ID3D11ShaderResourceView *overlay, ID3D11ShaderResourceView *next);
+
+  ComPtr<ID3D11Device> m_device;
+  ComPtr<ID3D11DeviceContext> m_context;
+
+  ComPtr<IDXGISwapChain> m_settingsSwapChain;
+  ComPtr<ID3D11RenderTargetView> m_settingsRTV;
+
+  ComPtr<IDXGISwapChain> m_outputSwapChain;
+  ComPtr<ID3D11RenderTargetView> m_outputRTV;
+  HANDLE m_outputReady = nullptr;
+  UINT m_outputWidth = 0;
+  UINT m_outputHeight = 0;
+
+  ComPtr<ID3D11VertexShader> m_vertexShader;
+  ComPtr<ID3D11PixelShader> m_stereoShader;
+  ComPtr<ID3D11PixelShader> m_analysisShader;
+  ComPtr<ID3D11SamplerState> m_sampler;
+  ComPtr<ID3D11Buffer> m_config;
+
+  ComPtr<ID3D11Texture2D> m_analysisTexture;
+  ComPtr<ID3D11RenderTargetView> m_analysisRTV;
+  ComPtr<ID3D11Texture2D> m_analysisStaging;
+  bool m_analysisPending = false;
+  ComPtr<ID3D11Texture2D> m_linesStaging;
+  bool m_linesPending = false;
+
+  DisplayXr m_xr;
+  LeiaWeaver m_weaver;
+  ComPtr<ID3D11Texture2D> m_viewTexture; // both views side by side, for the weaver
+  ComPtr<ID3D11ShaderResourceView> m_viewSRV;
+  ComPtr<ID3D11RenderTargetView> m_viewRTV;
+};
