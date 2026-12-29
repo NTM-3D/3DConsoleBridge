@@ -1,4 +1,4 @@
-# 3DConsoleBridge Receiver
+# 3DConsoleBridge app
 
 Play native 3D console games (PS3, PS4, Xbox 360 and others) on a glasses-free display (LeiaSR or DisplayXR), on AR glasses such as XREAL, or on a 3D TV or monitor. One program replaces the earlier 3DConsoleBridge-SR and 3DConsoleBridge-AR.
 

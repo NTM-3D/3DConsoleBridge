@@ -1,5 +1,5 @@
-The Windows build of the 3DConsoleBridge receiver contains parts of the projects below.
-Their licences follow in full. The receiver itself is under the GPL-3.0 (see LICENSE in the repository).
+The Windows build of 3DConsoleBridge contains parts of the projects below.
+Their licences follow in full. 3DConsoleBridge itself is under the GPL-3.0 (see LICENSE in the repository).
 
   Dear ImGui                      MIT
   SR-lib                          MIT

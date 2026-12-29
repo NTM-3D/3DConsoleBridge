@@ -73,7 +73,7 @@ One card of each kind. The MS2130S was used on two Windows PCs, A and B.
 | 1080p 2D | no long test | PC A: 2 missing in 76 s, then 0 in 35 s; PC B: 0 in 84 s |
 | 720p 2D, shown at 1920x1080 | no long test | PC A: 35 missing in 2 minutes, **open**; PC B: not played |
 
-The MS2130S figures for 720p and 2D come from the log of the PC receiver, not from card-test. It is not known yet whether
+The MS2130S figures for 720p and 2D come from the log of 3DConsoleBridge, not from card-test. It is not known yet whether
 the card or PC A (its USB port or cable, for example) lost those frames.
 
 ## Source and licence

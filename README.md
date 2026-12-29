@@ -17,7 +17,7 @@ It works without modifying the console, and you can still record or stream with 
 - [What you need](#what-you-need)
 - [Hardware connection](#hardware-connection)
 - [Flash the capture card](#flash-the-capture-card)
-- [Use the receiver](#use-the-receiver)
+- [Use 3DConsoleBridge](#use-3dconsolebridge)
 - [Record using OBS](#record-using-obs)
 - [3D TV size settings](#3d-tv-size-settings)
 - [EDID details](#edid-details)
@@ -36,7 +36,7 @@ It works without modifying the console, and you can still record or stream with 
 | **1080p 3D from the card** | Squeezed into 1920x1080 | 1920x2206, at the console's own 23.976 fps |
 | **720p 3D from the card** | Squeezed into the normal capture sizes | 1280x1470, at the console's own 59.94 fps |
 | **Firmware** | Original firmware with a changed EDID | Custom firmware based on open-ms213x, with the 3D EDID built in |
-| **Programs** | ShaderGlass, or separate SR and AR programs | One receiver for all displays |
+| **Programs** | ShaderGlass, or separate SR and AR programs | One program for all displays |
 | **Switching between 2D and 3D** | By hand, with a key | Automatic |
 | **Sound** | Not handled by the SR and AR programs | Played with the picture |
 
@@ -71,7 +71,7 @@ PS3/PS4/Xbox 360 etc → HDMI splitter → MS2130 capture card → PC
 PS3/PS4/Xbox 360 etc → HDMI splitter → EDID emulator → Your capture card → PC
 ```
 
-Another card can't use this firmware, but the receiver also accepts 3D that a card has squeezed into 1920x1080. A cheap EDID emulator makes the console send 3D: write `NTM3D_edid.bin` from the [`legacy` branch](https://github.com/NTM-3D/3DConsoleBridge/tree/legacy) to it with ToastyX's [EDID/DisplayID Writer](https://www.monitortests.com/forum/Thread-EDID-DisplayID-Writer).
+Another card can't use this firmware, but 3DConsoleBridge also accepts 3D that a card has squeezed into 1920x1080. A cheap EDID emulator makes the console send 3D: write `NTM3D_edid.bin` from the [`legacy` branch](https://github.com/NTM-3D/3DConsoleBridge/tree/legacy) to it with ToastyX's [EDID/DisplayID Writer](https://www.monitortests.com/forum/Thread-EDID-DisplayID-Writer).
 
 ---
 
@@ -114,9 +114,9 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 ---
 
-## Use the receiver
+## Use 3DConsoleBridge
 
-1. Download the receiver from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and start `3DConsoleBridge.exe`. It picks the capture card by itself.
+1. Download the program from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and start `3DConsoleBridge.exe`. It picks the capture card by itself.
 2. Pick the output mode and the display.
 3. Press **Start**.
 
@@ -137,13 +137,13 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 So far it has been used on a glasses-free monitor, with both LeiaSR and DisplayXR, and on XREAL glasses. The outputs for 3D TVs and monitors have not been tried on a real display yet, so reports are welcome.
 
-[More about the receiver](receiver/README.md): sound, stutter, refresh rates and how detection works.
+[More about the program](app/README.md): sound, stutter, refresh rates and how detection works.
 
 ---
 
 ## Record using OBS
 
-The card still offers its normal sizes, so OBS can use it directly as a video capture device. To play in the receiver and record at the same time, let several programs use the card: [Enable or Disable Multiple Apps to Use Camera in Windows 11](https://www.elevenforum.com/t/enable-or-disable-multiple-apps-to-use-camera-in-windows-11.31199/).
+The card still offers its normal sizes, so OBS can use it directly as a video capture device. To play in 3DConsoleBridge and record at the same time, let several programs use the card: [Enable or Disable Multiple Apps to Use Camera in Windows 11](https://www.elevenforum.com/t/enable-or-disable-multiple-apps-to-use-camera-in-windows-11.31199/).
 
 ---
 
@@ -301,7 +301,7 @@ HDMI splitter that will strip HDCP:
 
 ## Build it yourself
 
-- **Receiver:** see [receiver/README.md](receiver/README.md#building).
+- **3DConsoleBridge:** see [app/README.md](app/README.md#building).
 - **Firmware:** see [firmware/README.md](firmware/README.md).
 
 ---
