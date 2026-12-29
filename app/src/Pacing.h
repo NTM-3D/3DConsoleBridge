@@ -254,3 +254,46 @@ private:
   bool m_blend = false;
   double m_against = 0.0;
 };
+
+// How much time before its refresh a frame has to be drawn. As little as this PC can keep
+// up with, because all of it is delay. Each step is taken when refreshes keep being missed.
+class DrawAhead {
+public:
+  void Reset() { *this = DrawAhead(); }
+  // What was missed until then says nothing, such as while the display switches.
+  void Settle(double until) {
+    m_settled = until;
+    m_misses.clear();
+  }
+  // Call for every refresh with the number of them since the last call.
+  void Note(int steps, double now) {
+    if (steps < 2 || now < m_settled)
+      return;
+    m_misses.push_back(now);
+    while (now - m_misses.front() > 10.0)
+      m_misses.pop_front();
+    if (Late(now)) {
+      if (m_misses.size() < 2)
+        return;
+      // Tried once more after a minute, in case something else kept the PC busy.
+      m_lateFrom = m_lateFailed ? 1e300 : now + 60.0;
+      m_lateFailed = true;
+    } else {
+      if (m_misses.size() < 3 || m_queue == 2)
+        return;
+      m_queue = 2;
+    }
+    m_misses.clear();
+  }
+  // Whether a frame can be drawn in the second half of the refresh before its own.
+  bool Late(double now) const { return m_queue == 1 && now >= m_settled && now >= m_lateFrom; }
+  // How many refreshes ahead frames are drawn: 2 lets a slow one take longer than a refresh.
+  int Queue() const { return m_queue; }
+
+private:
+  std::deque<double> m_misses;
+  double m_settled = 0.0;
+  double m_lateFrom = 0.0;
+  bool m_lateFailed = false;
+  int m_queue = 1;
+};

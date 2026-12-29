@@ -400,6 +400,7 @@ void Capture::OnSample(IMFSample *sample, LONGLONG timestamp) {
     return;
 
   const double arrival = now.QuadPart / m_qpcFrequency;
+  m_lastArrivalSec = arrival;
   if (++m_received == 1) {
     m_firstSec = arrival;
     Log("First frame after %.2f s", arrival - m_openedSec);

@@ -179,7 +179,8 @@ private:
   VBlankTimer m_vblank;
   RefreshMeter m_refreshRate; // the same from the pictures shown, if m_vblank can't tell
   HANDLE m_timer = nullptr; // wakes up on the tenth of a millisecond, null = Windows has none
-  double m_drawLateSec = 0.0; // from when on pictures are drawn late in the refresh
+  DrawAhead m_drawAhead;
+  int m_queue = 1; // what the output was told, see DrawAhead
   BlendDecision m_blendDecision;
   bool m_blend = false;
   int m_held = 0;            // refreshes that m_frame has been on screen
@@ -190,7 +191,6 @@ private:
   double m_steadySinceSec = 0.0; // pacing counts from shortly after the last change
   UINT32 m_missedRefreshes = 0;
   UINT32 m_uneven = 0;
-  double m_lastMissSec = 0.0;
   double m_latencyMs = 0.0; // from the card to the screen
   UINT32 m_loggedCounters[4] = {};
   double m_settledSec = 0.0; // skipped pictures count from then on

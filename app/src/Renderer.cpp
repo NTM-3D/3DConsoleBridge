@@ -5,6 +5,7 @@
 #include <cstring>
 #include <d3d10.h>
 #include <d3dcompiler.h>
+#include <iterator>
 
 namespace {
 struct ShaderConfig {
@@ -46,6 +47,13 @@ float EyeAspect(OutputMode mode, EyeShape shape, float width, float height) {
   if (mode == OutputMode::TopAndBottom && full(aspect < 1.2f))
     return aspect * 2.0f;
   return aspect;
+}
+
+double NowSec() {
+  LARGE_INTEGER now, frequency;
+  QueryPerformanceCounter(&now);
+  QueryPerformanceFrequency(&frequency);
+  return static_cast<double>(now.QuadPart) / frequency.QuadPart;
 }
 
 ComPtr<ID3DBlob> Compile(const char *entry, const char *target) {
@@ -337,6 +345,58 @@ void Renderer::WaitForOutput() {
     WaitForSingleObjectEx(m_outputReady, 100, TRUE);
 }
 
+void Renderer::SetQueue(int frames) {
+  ComPtr<IDXGISwapChain2> swapChain;
+  if (m_outputSwapChain && SUCCEEDED(m_outputSwapChain.As(&swapChain)))
+    swapChain->SetMaximumFrameLatency(frames);
+}
+
+void Renderer::StartTiming() {
+  m_drawStartSec = NowSec();
+  m_weaveMs = 0.0;
+  TimedFrame &f = m_timed[m_timedNext];
+  if (!f.clock) {
+    D3D11_QUERY_DESC desc = {D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
+    m_device->CreateQuery(&desc, &f.clock);
+    desc.Query = D3D11_QUERY_TIMESTAMP;
+    m_device->CreateQuery(&desc, &f.start);
+    m_device->CreateQuery(&desc, &f.end);
+  }
+  if (!f.clock || !f.start || !f.end)
+    return;
+  m_context->Begin(f.clock.Get());
+  m_context->End(f.start.Get());
+}
+
+void Renderer::EndTiming() {
+  TimedFrame &f = m_timed[m_timedNext];
+  if (!f.clock || !f.start || !f.end)
+    return;
+  m_context->End(f.end.Get());
+  m_context->End(f.clock.Get());
+  f.timing = {(NowSec() - m_drawStartSec) * 1000.0, m_weaveMs, 0.0};
+  f.pending = true;
+  m_timedNext = (m_timedNext + 1) % std::size(m_timed);
+}
+
+Renderer::Timing Renderer::LastTiming() {
+  for (size_t i = 0; i < std::size(m_timed); ++i) { // the oldest first
+    TimedFrame &f = m_timed[(m_timedNext + i) % std::size(m_timed)];
+    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock = {};
+    UINT64 start = 0, end = 0;
+    if (!f.pending ||
+        m_context->GetData(f.clock.Get(), &clock, sizeof(clock), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
+        m_context->GetData(f.start.Get(), &start, sizeof(start), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
+        m_context->GetData(f.end.Get(), &end, sizeof(end), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
+      continue;
+    f.pending = false;
+    if (!clock.Disjoint && clock.Frequency != 0)
+      f.timing.gpu = 1000.0 * (end - start) / clock.Frequency;
+    m_lastTiming = f.timing;
+  }
+  return m_lastTiming;
+}
+
 bool Renderer::RenderOutputFrame(ID3D11ShaderResourceView *input,
                                  ID3D11ShaderResourceView *overlay,
                                  const RenderSettings &settings) {
@@ -359,6 +419,7 @@ bool Renderer::RenderOutputFrame(ID3D11ShaderResourceView *input,
   if (!m_outputRTV)
     return false;
 
+  StartTiming();
   const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
   m_context->ClearRenderTargetView(m_outputRTV.Get(), black);
   if (input) {
@@ -377,12 +438,18 @@ bool Renderer::RenderOutputFrame(ID3D11ShaderResourceView *input,
                                        0.0f, 1.0f};
       m_context->RSSetViewports(1, &viewport);
       m_context->OMSetRenderTargets(1, m_outputRTV.GetAddressOf(), nullptr);
-      if (!m_weaver.Weave())
+      const double before = NowSec();
+      const bool woven = m_weaver.Weave();
+      m_weaveMs = (NowSec() - before) * 1000.0;
+      if (!woven) {
+        EndTiming();
         return false;
+      }
     }
   }
   m_context->OMSetRenderTargets(0, nullptr, nullptr);
 
+  EndTiming();
   const HRESULT hr = m_outputSwapChain->Present(1, 0);
   if (hr == DXGI_STATUS_OCCLUDED)
     Sleep(5); // Present returns at once while the window is hidden

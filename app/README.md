@@ -1,4 +1,4 @@
-# 3DConsoleBridge app
+# 3DConsoleBridge
 
 Play native 3D console games (PS3, PS4, Xbox 360 and others) on a glasses-free display (LeiaSR or DisplayXR), on AR glasses such as XREAL, or on a 3D TV or monitor. One program replaces the earlier 3DConsoleBridge-SR and 3DConsoleBridge-AR.
 
@@ -61,7 +61,7 @@ Consoles send films at 23.976 and games at 59.94 frames per second. The best ref
 
 At any other rate, some frames would have to stay for one refresh longer than others. Instead, the refresh in which one frame ends and the next begins shows a mix of both, so each gets exactly its time. This starts by itself about ten seconds after the picture appears, for films and games alike, when the measured rates don't match and there are at least two refreshes per frame. It adds up to one refresh of delay. **Advanced > Blend for even motion** turns it off.
 
-To keep the delay short, no finished frame waits for the display, and each one is chosen halfway to the refresh that shows it. A PC that can't keep up with that does it earlier.
+To keep the delay short, no finished frame waits for the display, and each one is chosen halfway to the refresh that shows it. A PC that can't keep up with that does it earlier, and if refreshes are still missed, the program works one refresh ahead. That adds one refresh of delay, which is included in **Latency**.
 
 ### When the picture stops
 

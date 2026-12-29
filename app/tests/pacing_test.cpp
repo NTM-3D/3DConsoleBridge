@@ -226,6 +226,43 @@ bool CheckOverload() {
   return ok;
 }
 
+// As in a real log: at 119.88 Hz the GPU gets slow for 0.2 s every 2.3 s, and a refresh in
+// which a frame comes from the card takes 10 ms then, more than a refresh. Working ahead has
+// to end the misses. A PC that is fast enough, or slow only once, must not get that delay.
+bool CheckDrawAhead(const char *name, double slowMs, double every, int expectedQueue) {
+  constexpr double kHz = 119.88;
+  DrawAhead ahead;
+  ahead.Settle(2.0);
+  std::deque<int> shown;     // refreshes at which the frames that wait are shown
+  double finished = 0.0;     // when the GPU is done with everything so far
+  int last = 0, lateMisses = 0, misses = 0;
+  for (int r = 0; r < 300 * kHz;) {
+    const double start = r / kHz;
+    const int steps = r - last;
+    last = r;
+    if (r > 0)
+      ahead.Note(steps, start);
+    misses += steps > 1 ? steps - 1 : 0;
+    lateMisses += start > 100.0 && steps > 1;
+    const bool slow = std::fmod(start, every) < 0.2 && start > 3.0;
+    const double begin = start + (ahead.Late(start) ? 0.5 / kHz : 0.0);
+    finished = std::max(finished, begin) + (slow && r % 5 == 0 ? slowMs : 2.5) / 1000.0;
+    int at = std::max(static_cast<int>(std::ceil(finished * kHz)), r + 1);
+    if (!shown.empty())
+      at = std::max(at, shown.back() + 1);
+    shown.push_back(at);
+    // The next one can be drawn once fewer than Queue() are waiting.
+    while (static_cast<int>(shown.size()) >= ahead.Queue() && !shown.empty()) {
+      r = std::max(r, shown.front());
+      shown.pop_front();
+    }
+  }
+  const bool ok = ahead.Queue() == expectedQueue && lateMisses == 0;
+  printf("%s: %d refreshes missed, %d after 100 s, drawn %d ahead %s\n", name, misses, lateMisses,
+         ahead.Queue(), ok ? "ok" : "WRONG");
+  return ok;
+}
+
 // Blended playback: every picture has to get the same share of the screen time.
 bool CheckBlending(double fps, double hz, bool expected) {
   std::mt19937 random(3);
@@ -295,6 +332,10 @@ int main() {
   ok = CheckSteps() && ok;
   ok = CheckLosses() && ok;
   ok = CheckOverload() && ok;
+  ok = CheckDrawAhead("GPU slow now and then", 10.0, 2.3, 2) && ok;
+  ok = CheckDrawAhead("Fast PC", 3.0, 2.3, 1) && ok;
+  ok = CheckDrawAhead("Too slow for drawing late", 6.0, 2.3, 1) && ok;
+  ok = CheckDrawAhead("One hiccup a minute", 10.0, 1000.0, 1) && ok;
   const struct { double fps, hz; bool blend; } blends[] = {
       {24 / 1.001, 72, true},           {24 / 1.001, 60, true},
       {24 / 1.001, 120, true},          {24 / 1.001, 72 / 1.001, false},

@@ -863,7 +863,8 @@ bool App::OpenOutput(std::wstring &error) {
   m_refresh.Reset(1000.0 / (milliHz ? milliHz : 60000), 0);
   m_refreshRate.Reset(m_refresh.Interval());
   m_vblank.Start(m_outputDevice);
-  m_drawLateSec = NowSec() + 2.0;
+  m_drawAhead.Settle(NowSec() + 2.0);
+  m_queue = 1;
   m_blendDecision.Reset();
   m_blend = false;
   m_settledSec = m_steadySinceSec = NowSec() + 2.0;
@@ -899,6 +900,7 @@ void App::Start() {
   RefreshScreenModes();
   m_signal.Start(m_devices[m_deviceIdx].symbolicLink);
   m_sound.SetDelay(0.0);
+  m_drawAhead.Reset();
   if (m_playSound)
     m_sound.Start(m_devices[m_deviceIdx].symbolicLink);
   m_active = true;
@@ -1252,17 +1254,25 @@ double App::NextRefresh() {
     m_refresh.SetInterval(length);
     NoteRefreshRate();
   }
-  // A picture drawn now is shown at the next refresh. Waiting for half of the time until
-  // then lets newer pictures in. Not for a minute if this PC turns out to be too slow for
-  // that, which is when it misses more than one. DisplayXR does its own waiting.
-  if (!m_timer || m_outputMode == OutputMode::DisplayXR)
+  // DisplayXR does its own waiting.
+  if (m_outputMode == OutputMode::DisplayXR)
     return start;
-  if (m_refresh.Steps() > 1) {
-    if (seen - m_lastMissSec < 10.0 && seen > m_drawLateSec)
-      m_drawLateSec = seen + 60.0;
-    m_lastMissSec = seen;
+  if (m_refresh.Steps() > 1 && seen > m_steadySinceSec && m_missedRefreshes < 300) {
+    const Renderer::Timing t = m_renderer->LastTiming();
+    Log("Missed %d: the frame took %.1f ms on the CPU (LeiaSR %.1f) and %.1f ms on the GPU, "
+        "last frame from the card %.1f ms ago", m_refresh.Steps() - 1, t.cpu, t.weave, t.gpu,
+        (seen - m_capture->LastArrival()) * 1000.0);
   }
-  if (seen < m_drawLateSec)
+  m_drawAhead.Note(m_refresh.Steps(), seen);
+  if (m_drawAhead.Queue() != m_queue) {
+    m_queue = m_drawAhead.Queue();
+    m_renderer->SetQueue(m_queue);
+    m_steadySinceSec = NowSec() + 0.5;
+    Log("Drawing %d refreshes ahead from now on, to miss none", m_queue);
+  }
+  // A frame drawn now is shown at the next refresh. Waiting for half of the time until
+  // then lets newer frames in.
+  if (!m_timer || !m_drawAhead.Late(seen))
     return start;
   const double until = start + 0.5 * m_refresh.Interval();
   LARGE_INTEGER wait;
@@ -1304,7 +1314,7 @@ void App::RenderOutput() {
     m_nextOnScreen = 0.0f;
     // On screen from the next refresh on.
     const double shownAt = std::ceil((now - m_refresh.Time()) / refresh + 0.01) * refresh +
-                           m_refresh.Time();
+                           (m_queue - 1) * refresh + m_refresh.Time();
     const double latency = (shownAt - frame->arrivalSec) * 1000.0;
     m_latencyMs = m_latencyMs == 0.0 ? latency : m_latencyMs * 0.95 + latency * 0.05;
     // The card sends a picture only once it has all of it, but the sound at once.
@@ -1700,6 +1710,7 @@ void App::RenderSettingsUI() {
   }
   if (outputChanged) {
     SaveSettings();
+    m_drawAhead.Reset();
     if (m_active)
       RestartOutput();
   }

@@ -68,6 +68,7 @@ public:
   FramePtr NextFrameBlended(double now, double refresh, FramePtr &next, float &share);
   double FrameInterval(); // of the source, measured, in seconds
   bool RateKnown();       // whether that was measured for long enough to rely on
+  double LastArrival() const { return m_lastArrivalSec; }
   double MeasuredFps();   // frames that really arrived, over the last seconds
 
   // An error code once Windows reported that the stream broke, otherwise S_OK.
@@ -115,6 +116,7 @@ private:
   std::atomic<UINT32> m_missingFromCard{0};
   std::atomic<UINT32> m_skipped{0};
   double m_qpcFrequency = 1.0;
+  std::atomic<double> m_lastArrivalSec{0.0};
   double m_openedSec = 0.0;
   double m_firstSec = 0.0; // when the first frame came
 };

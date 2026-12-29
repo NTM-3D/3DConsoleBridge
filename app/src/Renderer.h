@@ -65,6 +65,15 @@ public:
 
   // Blocks until the output can take a new frame. Pick the picture after this.
   void WaitForOutput();
+  // How many frames can be drawn ahead of the one on screen, 1 or 2.
+  void SetQueue(int frames);
+  // How long the last frame that is finished took, in milliseconds.
+  struct Timing {
+    double cpu = 0.0;   // to hand it to the GPU
+    double weave = 0.0; // of that, inside LeiaSR
+    double gpu = 0.0;   // on the GPU, together with what others did there meanwhile
+  };
+  Timing LastTiming();
   // `overlay` may be null. Returns false when nothing could be shown.
   bool RenderOutputFrame(ID3D11ShaderResourceView *input, ID3D11ShaderResourceView *overlay,
                          const RenderSettings &settings);
@@ -86,6 +95,8 @@ public:
   ID3D11DeviceContext *Context() const { return m_context.Get(); }
 
 private:
+  void StartTiming();
+  void EndTiming();
   bool CreatePipeline();
   bool CreateViewTexture(UINT width, UINT height);
   void DrawFullscreen(ID3D11RenderTargetView *target, UINT width, UINT height,
@@ -101,6 +112,16 @@ private:
   ComPtr<IDXGISwapChain> m_outputSwapChain;
   ComPtr<ID3D11RenderTargetView> m_outputRTV;
   HANDLE m_outputReady = nullptr;
+  struct TimedFrame {
+    ComPtr<ID3D11Query> clock, start, end;
+    Timing timing;
+    bool pending = false;
+  };
+  TimedFrame m_timed[4];
+  size_t m_timedNext = 0;
+  double m_drawStartSec = 0.0;
+  double m_weaveMs = 0.0;
+  Timing m_lastTiming;
   UINT m_outputWidth = 0;
   UINT m_outputHeight = 0;
 
