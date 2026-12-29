@@ -64,17 +64,17 @@ nothing on the card and counts missing frames. It takes 1080p and 720p, 2D and 3
 
 ## What has been tested
 
-One card of each kind, on one Windows PC.
+One card of each kind. The MS2130S was used on two Windows PCs, A and B.
 
 | | MS2130 | MS2130S |
 |---|---|---|
 | 1080p 3D film | 3 minutes, 0 frames missing | 5 minutes, 0 frames missing |
-| 720p 3D game | picture seen, no long test | 4 minutes with 0 missing, another 4 minutes with 8 missing |
-| 1080p 2D | no long test | 0 missing in 84 s, 2 in another 81 s |
-| 720p 2D, shown at 1920x1080 | no long test | 34 missing in 2 minutes, **open** |
+| 720p 3D game | picture seen, no long test | PC A: 8 missing in 4 minutes; PC B: 0 in 4 minutes |
+| 1080p 2D | no long test | PC A: 2 missing in 76 s, then 0 in 35 s; PC B: 0 in 84 s |
+| 720p 2D, shown at 1920x1080 | no long test | PC A: 35 missing in 2 minutes, **open**; PC B: not played |
 
 The MS2130S figures for 720p and 2D come from the log of the PC receiver, not from card-test. It is not known yet whether
-the card or the PC lost those frames.
+the card or PC A (its USB port or cable, for example) lost those frames.
 
 ## Source and licence
 

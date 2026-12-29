@@ -77,7 +77,7 @@ Another card can't use this firmware, but the receiver also accepts 3D that a ca
 
 ## Flash the capture card
 
-> **Pre-release:** the current firmware is 1.0-rc1. 1080p 3D films ran for 3 minutes on an MS2130 and 5 minutes on an MS2130S without a lost frame. With 720p input, lost frames were seen on the MS2130S, and the cause is still being looked into. See [what has been tested](firmware/README.md#what-has-been-tested).
+> **Pre-release:** the current firmware is 1.0-rc1. 1080p 3D films ran for 3 minutes on an MS2130 and 5 minutes on an MS2130S without a lost frame. With other input, mostly 720p, the MS2130S lost some frames on one of two PCs. It isn't known yet whether the card or that PC is the cause. See [what has been tested](firmware/README.md#what-has-been-tested).
 
 > **⚠️ Warning:** Flashing any firmware is at your own risk. Make a backup first, and use the file for your chip. The two files are not interchangeable.
 
