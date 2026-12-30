@@ -63,6 +63,7 @@ It works without modifying the console, and you can still record or stream with 
 ## What you need
 
 - A PS3, PS4, Xbox 360 or other console with 3D games.
+- For a PS3: an [HDMI splitter](#hardware-examples) between the console and the capture card, whichever card you have. See [Hardware connection](#hardware-connection).
 - A USB 3.0 capture card with a MacroSilicon **MS2130** or **MS2130S** chip, on a USB 3.0 port. The full 3D sizes don't fit through USB 2.0.
 - A PC with Windows 10 version 1809 or later and a DirectX 11 graphics card.
 - A display:
@@ -76,14 +77,24 @@ It works without modifying the console, and you can still record or stream with 
 
 > **Tip:** Plug the card straight into its own USB 3 port, not into a hub. If frames go missing or the card drops off USB, try another port and cable first.
 
+> [!IMPORTANT]
+> **A PS3 needs the HDMI splitter with both cards, also with the MS2130S.** The PS3 always sends its picture with HDCP copy protection, and this firmware doesn't support HDCP. Plugged straight into the card, a PS3 gives a **black screen**.
+>
+> On a PS4, turn HDCP off: Settings > System > Enable HDCP.
+
+**PS3, with either card:**
+```
+PS3 → HDMI splitter → MS2130 or MS2130S capture card → PC
+```
+
 **MS2130S capture card:**
 ```
-PS3/PS4/Xbox 360 etc → MS2130S capture card → PC
+PS4/Xbox 360 etc → MS2130S capture card → PC
 ```
 
 **MS2130 capture card:**
 ```
-PS3/PS4/Xbox 360 etc → HDMI splitter → MS2130 capture card → PC
+PS4/Xbox 360 etc → HDMI splitter → MS2130 capture card → PC
 ```
 
 **Another capture card, with an EDID emulator:**
@@ -101,6 +112,9 @@ Another card can't use this firmware, but 3DConsoleBridge also accepts 3D that a
 
 > **⚠️ Warning:** Flashing can brick your card, and you do it at your own risk, without any warranty or liability from me. Read the [full warning](#3dconsolebridge) at the top first. Keep the backup that the tool makes, and use only the file for your exact chip.
 
+> [!IMPORTANT]
+> **After the first flash, unplug the card from the PC and plug it back in.** Until you do, it keeps running the old firmware, without the new 3D sizes. Wait for `Verified: the flash matches the image` before you unplug it.
+
 The same tool flashes both cards. It finds the card, refuses a file made for the other one, saves the original firmware, writes the new one and checks it.
 
 1. Download the firmware from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and unzip it.
@@ -113,9 +127,8 @@ The same tool flashes both cards. It finds the card, refuses a file made for the
    ```
 
 4. Wait for `Verified: the flash matches the image`. The first time, this takes about three minutes. Don't unplug the card before that.
-5. If the tool asks for it, unplug the card and plug it in again.
-
-Leave the MS2130S connected to a running PC for at least 5 seconds every time you plug it in. Otherwise it has to be flashed again.
+5. **Unplug the card from the PC and plug it back in.** This starts the new firmware. The tool asks for it with `Unplug and replug the card to start it`. You can only skip this if it says `The card restarted and runs the new firmware`, which can happen when you update a card that already has this firmware.
+6. **MS2130S:** leave it plugged into the running PC for at least 5 seconds now, and every time you plug it in. Otherwise it has to be flashed again.
 
 Keep the file `backup-....bin` that the tool saves in the folder. It is your card's original firmware and the way back to it. See [firmware/README.md](firmware/README.md#if-something-goes-wrong) if something goes wrong.
 

@@ -29,9 +29,16 @@ The normal sizes, such as 1920x1080, are still there for OBS and other programs.
 Both chips can hold only 2048 lines of a picture, so 1080p 3D is stored in 2046 lines and enlarged again.
 That softens it slightly from top to bottom.
 
+**No HDCP:** this firmware doesn't support HDCP copy protection. A PS3 always uses it, so it gives a black screen when plugged straight into
+either card and needs an HDMI splitter in between. On a PS4, turn HDCP off: Settings > System > Enable HDCP.
+
 ## Flashing on Windows
 
 Download the zip from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases): it has these files and the `tools` folder used below.
+
+> [!IMPORTANT]
+> **After the first flash, unplug the card from the PC and plug it back in.** Until you do, it keeps running the old firmware, without the new 3D sizes.
+> Wait for `Verified: the flash matches the image` before you unplug it.
 
 **Read the warning at the top first.** The same tool flashes both cards. It finds the card, refuses a file made for the other one,
 saves the original firmware, writes the new one and checks it.
@@ -45,8 +52,10 @@ saves the original firmware, writes the new one and checks it.
    ```
 
 3. Wait for `Verified: the flash matches the image`. The first time, this takes about three minutes. Don't unplug the card before that.
-4. If the tool asks for it, unplug the card and plug it in again.
-   **Leave the MS2130S connected to a running PC for at least 5 seconds each time you plug it in.** Otherwise it has to be flashed again.
+4. **Unplug the card from the PC and plug it back in.** This starts the new firmware. The tool asks for it with
+   `Unplug and replug the card to start it`. You can only skip this if it says `The card restarted and runs the new firmware`,
+   which can happen when you update a card that already has this firmware.
+5. **MS2130S:** leave it plugged into the running PC for at least 5 seconds now, and every time you plug it in. Otherwise it has to be flashed again.
 
 Keep the file `backup-....bin` that the tool saves in this folder. It is your card's original firmware. To put it back, give its name to
 the tool instead of the new firmware's. When the card already runs this firmware, the tool doesn't save it again.
