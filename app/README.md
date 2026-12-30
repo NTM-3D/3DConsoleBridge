@@ -63,7 +63,7 @@ Under Recording you choose, for the next recording:
 
 While a console switches, the signal comes and goes. Recording waits until it has been steady for 2 seconds, so the switch itself isn't recorded. If the same signal comes back, the same file goes on. A file that would be shorter than 5 seconds because the console changed again is not kept. After a minute without a signal the file is closed, and a new one starts when the signal is back.
 
-The graphics card's own video encoder does the work, with less priority than playing. If the PC can't keep up, frames are missing in the recording, not in the game, and the window shows how many. The time and that number belong to the current file, and start from zero with each new one. Recording needs about 9 GB per hour for 1080p 3D in H.265, 10 to 12 GB for games with 60 frames per second, and up to 22 GB for *One file for everything* in a Full format. It stops by itself when less than 1 GB is free. A file is only complete once recording has stopped, so stop it before turning off the PC.
+The window shows the length of the current file and how many frames are missing in it. Recording needs about 9 GB per hour for 1080p 3D in H.265, 10 to 12 GB for games with 60 frames per second, and up to 22 GB for *One file for everything* in a Full format. It stops by itself when less than 1 GB is free. A file is only complete once recording has stopped, so stop it before turning off the PC.
 
 ### Stutter and lost frames
 
