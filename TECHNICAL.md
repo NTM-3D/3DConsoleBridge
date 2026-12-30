@@ -667,7 +667,7 @@ The last four have different causes, and telling them apart was what made the st
 lists every uneven frame with its time and its cause.
 
 On a 3D output, the overlay floats slightly in front of the picture, so that it doesn't seem to be behind the objects it covers. In version 1.0 it lost that depth in 2D with LeiaSR and
-red/cyan, because 2D was drawn as one flat picture there. Now LeiaSR weaves 2D too while the overlay is on. With the overlay off, 2D goes to the display unwoven, which is sharper.
+red/cyan, because 2D was drawn as one flat picture there. Now LeiaSR weaves 2D too while the overlay is on.
 
 ### When the card disappears
 
