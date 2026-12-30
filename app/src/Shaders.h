@@ -1,5 +1,21 @@
 #pragma once
 
+// The values of Config below.
+struct ShaderConfig {
+  int inputLayout;
+  int outputMode;
+  int swapEyes;
+  int showOverlay;
+  float trimAbove;
+  float trimBelow;
+  float pictureScale[2];
+  float sourceRect[4];
+  float nextShare;
+  float overlayShift;
+  float overlayScale[2];
+};
+static_assert(sizeof(ShaderConfig) % 16 == 0);
+
 // Everything is one full-screen triangle. PSMain takes the captured frame in any
 // input layout and writes it in any output layout. PSAnalysis makes the small
 // greyscale copy that StereoDetector looks at.
@@ -105,8 +121,10 @@ float4 PSMain(PSInput input) : SV_Target {
         eye = pixel.x & 1;
     } else if (OutputMode == 4) {
         eye = (pixel.x + pixel.y) & 1;
-    } else if (OutputMode == 5 && InputLayout != 0) {
-        return float4(Anaglyph(SampleEye(0, uv), SampleEye(1, uv)), 1.0f);
+    } else if (OutputMode == 5) {
+        float3 l = SampleEye(0, uv), r = SampleEye(1, uv);
+        // 2D keeps its colours, only the overlay in front of it differs between the eyes.
+        return float4(InputLayout == 0 && all(l == r) ? l : Anaglyph(l, r), 1.0f);
     }
     return float4(SampleEye(eye, uv), 1.0f);
 }
@@ -122,5 +140,21 @@ float4 PSAnalysis(PSInput input) : SV_Target {
                        float3(0.2126f, 0.7152f, 0.0722f));
         }
     return sum / 16.0f;
+}
+)";
+
+// Added to the above for recording. A video encoder takes the brightness in full size and the
+// colour in half of it, both as BT.709 in the limited range.
+static const char *const kRecordShaderCode = R"(
+float Luma(float3 c) { return dot(c, float3(0.2126f, 0.7152f, 0.0722f)); }
+
+float PSLuma(PSInput input) : SV_Target {
+    return (16.0f + 219.0f * Luma(PSMain(input).rgb)) / 255.0f;
+}
+
+float2 PSChroma(PSInput input) : SV_Target {
+    float3 c = PSMain(input).rgb;
+    float y = Luma(c);
+    return (128.0f + 224.0f * float2((c.b - y) / 1.8556f, (c.r - y) / 1.5748f)) / 255.0f;
 }
 )";

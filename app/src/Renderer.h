@@ -29,6 +29,8 @@ enum class OutputMode {
   Count
 };
 const char *OutputModeName(OutputMode mode);
+// Width / height of one eye's picture as the console meant it.
+float PictureAspect(StereoLayout layout, float width, float height);
 
 struct RenderSettings {
   StereoLayout layout = StereoLayout::Mono;

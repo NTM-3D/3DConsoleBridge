@@ -36,7 +36,7 @@ It works without modifying the console, and you can still record or stream with 
 - [Hardware connection](#hardware-connection)
 - [Flash the capture card](#flash-the-capture-card)
 - [Use 3DConsoleBridge](#use-3dconsolebridge)
-- [Record using OBS](#record-using-obs)
+- [Record](#record)
 - [3D TV size settings](#3d-tv-size-settings)
 - [EDID details](#edid-details)
 - [Demo videos](#demo-videos)
@@ -57,6 +57,7 @@ It works without modifying the console, and you can still record or stream with 
 | **Programs** | ShaderGlass, or separate SR and AR programs | One program for all displays |
 | **Switching between 2D and 3D** | By hand, with a key | Automatic |
 | **Sound** | Not handled by the SR and AR programs | Played with the picture |
+| **Recording** (new in 1.1) | With OBS | Built in, in 3D and at full size while you play. OBS still works. |
 
 ---
 
@@ -146,7 +147,8 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 - **Keeps the aspect ratio** on every display.
 - **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.
 - **Plays the sound** of the card on the default speaker in Windows, in time with the picture.
-- **Overlay** with measured values only: input format and size, frame rate, the display's true refresh rate, latency, and lost, skipped and uneven frames. In 3D it floats slightly in front of the picture.
+- **Records while you play**, in 3D and with sound. See [Record](#record).
+- **Overlay** with measured values only: input format and size, frame rate, the display's true refresh rate, latency, and lost, skipped and uneven frames. On a 3D output it floats slightly in front of the picture, in 2D as well.
 - **Recovers by itself** when the signal changes or breaks. If the card is disconnected, playback carries on once it is back.
 - **Portable.** It is one file with nothing to install, and it saves its settings only in its own folder. If something goes wrong, turn on **Advanced > Debug log** and attach `3DConsoleBridge.log` to your issue.
 
@@ -154,15 +156,29 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 |---|---|
 | `1` | Show the opposite of what was detected (2D/3D), until the console next changes |
 | `2` | Overlay on/off |
+| `3` | Start and stop recording |
 | `Esc` | Stop |
 
 So far it has been used on a glasses-free monitor, with both LeiaSR and DisplayXR, on XREAL glasses, and on a passive 3D 4K TV from LG with Row Interlaced. Reports from other 3D TVs and monitors are welcome.
 
-[More about the program](app/README.md): sound, stutter, refresh rates and how detection works.
+[More about the program](app/README.md): sound, recording, stutter, refresh rates and how detection works.
 
 ---
 
-## Record using OBS
+## Record
+
+Press **Record** or key **3** while you play. 3DConsoleBridge saves the video and sound of the capture card as MP4 in the folder `Recordings` next to the program. It doesn't matter what you play on: on a glasses-free display or AR glasses you still get a normal 3D video. The overlay is not in the recording.
+
+- **3D format:** Full or Half Side by Side, or Full or Half Over/Under. In Full Side by Side, 1080p 3D becomes 3840x1080 and 720p 3D becomes 2560x720. 2D is recorded as normal 2D.
+- **H.265 or H.264.** H.264 opens in more programs, but its files are nearly twice as large.
+- **Signal changes:** a new file each time the console changes between 2D and 3D, the resolution or the frame rate, or one file for everything. The short flicker while a console switches doesn't create files.
+- **Only record 3D** leaves out everything in 2D, such as menus.
+
+The video encoder of the graphics card does the work, so playing comes first. If the PC can't keep up, frames are missing in the recording and not in the game, and the window shows how many. Recording was tested on NVIDIA and AMD graphics cards without a lost frame. Stop the recording before you turn off the PC, because a file is only complete then.
+
+[More about recording](app/README.md#recording): file sizes, and what happens when the signal is lost.
+
+### Record using OBS
 
 The card still offers its normal sizes, so OBS can use it directly as a video capture device. To play in 3DConsoleBridge and record at the same time, let several programs use the card: [Enable or Disable Multiple Apps to Use Camera in Windows 11](https://www.elevenforum.com/t/enable-or-disable-multiple-apps-to-use-camera-in-windows-11.31199/).
 

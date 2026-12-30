@@ -13,6 +13,7 @@ For the hardware, see the [main page](../README.md), and for the capture card's 
 - **Switches the display** to the best resolution and refresh rate for 1080p 3D and for 720p 3D, or to those of your choice, and back afterwards.
 - **Even playback.** Every picture gets the same time on screen, however unevenly the frames arrive, and also when the display's refresh rate doesn't match.
 - **Plays the card's sound** on Windows' default speaker, in time with the picture.
+- **Records while you play** to MP4, video and sound of the capture card, in the 3D format of your choice, whatever the output is.
 - **Overlay** with measured frame rates, latency, and lost, skipped and uneven frames.
 
 ## Requirements
@@ -40,6 +41,7 @@ If a game is ever detected wrongly, press **1**, or choose the input type under 
 |---|---|
 | `1` | Show the opposite of what was detected (2D/3D), until the console next changes |
 | `2` | Overlay on/off |
+| `3` | Start and stop recording |
 | `Esc` | Stop |
 
 The mouse pointer disappears from the picture after two seconds without moving.
@@ -48,9 +50,24 @@ The mouse pointer disappears from the picture after two seconds without moving.
 
 The sound of the capture card is heard on the speaker that is the default one in Windows, also when that changes, when it is connected later, or when glasses restart in their 3D mode. It waits for the picture, and follows the small difference between the clocks of card and speaker without gaps. A speaker that adds delay of its own, such as a Bluetooth one or a TV, can be corrected with **Advanced > Sound offset**. If Windows blocks the sound, allow desktop apps to use the microphone in its privacy settings: to Windows, a capture card is one.
 
+### Recording
+
+Press **Record** or key **3** while playing. The files go to the folder `Recordings` next to the program. What is recorded is the video and sound of the capture card, without the overlay, at the console's own size and frame rate. It doesn't matter which output or display you play on. The sound is recorded even if **Sound** is off.
+
+Under **Recording** you choose, for the next recording:
+
+- **3D format:** Full or Half Side by Side, or Full or Half Over/Under. Full keeps every line and column: 3840x1080 or 1920x2160 for 1080p 3D, 2560x720 or 1280x1440 for 720p 3D. 2D is recorded as normal 2D.
+- **Video:** H.265, or H.264 for programs that can't open H.265. H.264 files are nearly twice as large.
+- **Signal changes:** *New file* starts another file each time the console changes between 2D and 3D, 720p and 1080p, or the frame rate. *One file for everything* always uses 1080p per eye in the chosen 3D format: 720p is enlarged, and 2D shows both eyes the same.
+- **Only record 3D** leaves out everything in 2D.
+
+While a console switches, the signal comes and goes. Recording waits until it has been steady for 2 seconds, so the switch itself isn't recorded. If the same signal comes back, the same file goes on. A file that would be shorter than 5 seconds because the console changed again is not kept. After a minute without a signal the file is closed, and a new one starts when the signal is back.
+
+The graphics card's own video encoder does the work, with less priority than playing. If the PC can't keep up, frames are missing in the recording, not in the game, and the window shows how many. The time and that number belong to the current file, and start from zero with each new one. Recording needs about 9 GB per hour for 1080p 3D in H.265, 10 to 12 GB for games with 60 frames per second, and up to 22 GB for *One file for everything* in a Full format. It stops by itself when less than 1 GB is free. A file is only complete once recording has stopped, so stop it before turning off the PC.
+
 ### Stutter and lost frames
 
-Press **2** for the overlay. In 3D it floats slightly in front of the picture, by as much as you choose with **Advanced > Overlay pop-out**. All rates in it are measured. **Frame size** is what the console sends, if the card runs our firmware, and otherwise what the card delivers. The display's rate comes from timing its refreshes, because Windows only reports what it was asked for. **Latency** is the time from the card handing over a frame until the refresh that shows it.
+Press **2** for the overlay. On a 3D output it floats slightly in front of the picture, in 2D as well, by as much as you choose with **Advanced > Overlay pop-out**. All rates in it are measured. **Frame size** is what the console sends, if the card runs our firmware, and otherwise what the card delivers. The display's rate comes from timing its refreshes, because Windows only reports what it was asked for. **Latency** is the time from the card handing over a frame until the refresh that shows it.
 
 While the console sends nothing, such as when a game switches the mode, the overlay says "no signal" and none of the counters below move. After that, and after every start or switch of the display, the measured values say "measuring" for 3 seconds, and the counters begin only then.
 
@@ -80,6 +97,7 @@ Only one program can use the card at a time, so close the Windows Camera app, OB
 The program needs no installation. It writes only to its own folder, so it can be moved or deleted together with everything it has saved:
 
 - `3DConsoleBridge.ini`: the settings
+- `Recordings`: what you record
 - `3DConsoleBridge.log`: only while **Advanced > Debug log** is on. It lists the card's formats, the display, every error, every uneven frame with its time and cause, and every change of the numbers in the overlay. It starts anew each time the program starts or the switch is turned on, and includes the details from the start of the program.
 
 If nothing can be saved in the folder, the window says so. Move the program to one that you can write to then.

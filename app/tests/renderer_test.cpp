@@ -318,6 +318,25 @@ int main() {
   g_failures += !anaOk;
   printf("%s anaglyph %d,%d,%d\n", anaOk ? "ok    " : "FAILED", top.r, top.g, top.b);
 
+  // 2D keeps its colours, but the overlay in front of it is another one for each eye.
+  Picture red = Blank(1920, 1080), box = {1920, 1080, std::vector<uint8_t>(1920 * 1080 * 4, 0)};
+  for (UINT y = 0; y < 1080; ++y)
+    for (UINT x = 0; x < 1920; ++x) {
+      red.Set(x, y, {200, 40, 0});
+      if (x >= 900 && x < 1000)
+        box.Set(x, y, {255, 255, 255});
+    }
+  RenderSettings flat = {StereoLayout::Mono, OutputMode::Anaglyph, false};
+  flat.overlayShift = 12.0f / 1920.0f;
+  const Picture both = Render(r, Upload(r, red).Get(), flat, 1920, 1080, Upload(r, box).Get());
+  const Pixel plain = both.At(100, 100), left = both.At(1006, 100), right = both.At(894, 100);
+  const bool flatOk = std::abs(plain.r - 200) < 2 && std::abs(plain.g - 40) < 2 && plain.b < 2 &&
+                      left.r > 230 && left.g < 100 && right.g > 230 && right.b > 230 && right.r < 120;
+  g_failures += !flatOk;
+  printf("%s anaglyph overlay over 2D %d,%d,%d left %d,%d,%d right %d,%d,%d\n",
+         flatOk ? "ok    " : "FAILED", plain.r, plain.g, plain.b, left.r, left.g, left.b, right.r,
+         right.g, right.b);
+
   // The GPU's greyscale copy leads the detector to the right answer.
   for (const Input &in : inputs) {
     Picture p = Source(in.layout, in.width, in.height);

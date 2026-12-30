@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -16,6 +17,10 @@ public:
   void Start(const std::wstring &captureLink);
   void Stop();
   bool Running() const { return m_thread.joinable(); }
+
+  // Called on another thread with all sound of the card, null = silence, and the time of its
+  // first sample. Set it before the first start.
+  std::function<void(const float *samples, size_t frames, double firstAt)> onSound;
 
   // How long after the card captured it the sound should be heard. 0 = silence.
   void SetDelay(double seconds) { m_wantedDelay = seconds; }

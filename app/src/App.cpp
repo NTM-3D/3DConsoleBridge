@@ -65,6 +65,10 @@ constexpr const char *kSoundOffsets[] = {"Automatic",    "20 ms earlier", "40 ms
 constexpr double kSoundOffsetSec[] = {0.0, -0.02, -0.04, 0.02, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2};
 constexpr const char *kPopOuts[] = {"Smaller", "Small", "Medium", "Large", "Off"};
 constexpr float kPopOutShift[] = {0.0015f, 0.003f, 0.006f, 0.010f, 0.0f}; // see OverlayShift in Shaders.h
+constexpr const char *kRecordFormats[] = {"Full Side by Side", "Half Side by Side",
+                                          "Full Over/Under", "Half Over/Under"};
+constexpr const char *kRecordCodecs[] = {"H.265", "H.264"};
+constexpr const char *kRecordFiles[] = {"New file (Recommended)", "One file for everything"};
 constexpr double kMeasureSeconds = 3.0; // from the first frame, until measured values count
 constexpr double kPointerSeconds = 2.0; // without moving, until the pointer is hidden
 
@@ -114,6 +118,13 @@ std::wstring DeviceAt(const RECT &rect) {
   return GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &monitor)
              ? monitor.szDevice
              : L"";
+}
+
+std::string TimeText(double time) {
+  const int seconds = static_cast<int>(time);
+  char text[32];
+  snprintf(text, sizeof(text), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+  return text;
 }
 
 const std::wstring &SettingsFile() {
@@ -436,6 +447,13 @@ App::App() {
   g_app = this;
   m_renderer = std::make_unique<Renderer>();
   m_capture = std::make_unique<Capture>();
+  m_capture->onFrame = [this](ID3D11Texture2D *texture, UINT subresource, UINT width, UINT height,
+                              double arrival, int steps) {
+    m_recorder.OnFrame(texture, subresource, width, height, arrival, steps);
+  };
+  m_sound.onSound = [this](const float *samples, size_t frames, double firstAt) {
+    m_recorder.OnSound(samples, frames, firstAt);
+  };
 }
 
 App::~App() {
@@ -915,6 +933,15 @@ void App::LoadSettings() {
   DWORD popOut;
   if (ReadDword(L"OverlayPopOut", popOut) && popOut < std::size(kPopOuts))
     m_popOut = static_cast<int>(popOut);
+  DWORD record;
+  if (ReadDword(L"RecordFormat", record) && record < static_cast<DWORD>(RecordFormat::Count))
+    m_record.format = static_cast<RecordFormat>(record);
+  if (ReadDword(L"RecordH264", record))
+    m_record.hevc = record == 0;
+  if (ReadDword(L"RecordOneFile", record))
+    m_record.oneFile = record != 0;
+  if (ReadDword(L"RecordOnly3D", record))
+    m_record.only3D = record != 0;
 }
 
 // The output and resolutions that were chosen for this display, or what suits it.
@@ -948,6 +975,10 @@ void App::SaveSettings() {
   WriteDword(L"SoundOffset", m_soundOffset);
   WriteDword(L"OverlayPopOut", m_popOut);
   WriteDword(L"DebugLog", m_debugLog);
+  WriteDword(L"RecordFormat", static_cast<DWORD>(m_record.format));
+  WriteDword(L"RecordH264", !m_record.hevc);
+  WriteDword(L"RecordOneFile", m_record.oneFile);
+  WriteDword(L"RecordOnly3D", m_record.only3D);
   // Not before LeiaSR or DisplayXR have found their display, or it goes to the wrong one.
   if (m_displays.empty() || OutputDevice() != m_displays[m_displayIdx].device)
     return;
@@ -1195,9 +1226,8 @@ void App::Start() {
   RefreshScreenModes();
   m_signal.Start(m_devices[m_deviceIdx].symbolicLink);
   m_sound.SetDelay(0.0);
-  if (m_playSound)
-    m_sound.Start(m_devices[m_deviceIdx].symbolicLink);
   m_active = true;
+  FollowSoundSwitch();
   m_displaysChangedSec = m_reopenSoundSec = 0.0;
   m_latencyMs = 0.0;
   // The pictures have to be ready in time, whatever else the PC is doing.
@@ -1228,6 +1258,7 @@ void App::Stop() {
     AvRevertMmThreadCharacteristics(m_priority);
   m_priority = nullptr;
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+  m_recorder.Stop();
   m_signal.Stop();
   m_sound.Stop();
   m_capture->StopDevice();
@@ -1238,6 +1269,39 @@ void App::Stop() {
   SetScreenMode({});
   HideCover();
   RefreshDisplayList();
+}
+
+void App::ToggleRecording() {
+  if (m_recorder.Recording())
+    m_recorder.Stop();
+  else if (m_active)
+    m_recorder.Start(m_renderer->Device(), m_record);
+}
+
+// The sound of the card is also needed for a recording, even if it isn't played.
+void App::FollowSoundSwitch() {
+  const bool wanted = m_active && (m_playSound || m_recorder.Recording());
+  if (wanted && !m_sound.Running())
+    m_sound.Start(m_devices[m_deviceIdx].symbolicLink);
+  else if (!wanted && m_sound.Running())
+    m_sound.Stop();
+}
+
+std::string App::RecordingText() const {
+  const Recorder::Status status = m_recorder.GetStatus();
+  if (!m_recorder.Recording())
+    return m_recorder.Saving() ? "Saving the recording" : status.text;
+  std::string all = "Recording ";
+  if (status.part > 1)
+    all += "part " + std::to_string(status.part) + ", ";
+  all += TimeText(status.seconds);
+  if (status.lost > 0)
+    all += ", " + std::to_string(status.lost) + " frames lost";
+  if (status.waiting)
+    all += m_capture->NoSignal()                                          ? ", paused: no signal"
+           : m_record.only3D && CurrentLayout() == StereoLayout::Mono ? ", paused: 2D"
+                                                                          : ", paused: signal changes";
+  return status.text.empty() ? all : all + "\n" + status.text;
 }
 
 void App::StopWithMessage(const std::wstring &message) {
@@ -1663,7 +1727,8 @@ void App::RenderOutput() {
     const double latency = (shownAt - frame->arrivalSec) * 1000.0;
     m_latencyMs = m_latencyMs == 0.0 ? latency : m_latencyMs * 0.95 + latency * 0.05;
     // The card sends a picture only once it has all of it, but the sound at once.
-    m_sound.SetDelay(m_latencyMs / 1000.0 + interval + kSoundOffsetSec[m_soundOffset]);
+    m_sound.SetDelay(m_playSound ? m_latencyMs / 1000.0 + interval + kSoundOffsetSec[m_soundOffset]
+                                 : 0.0);
   }
   if (m_soundSettledSec != m_settledSec && NowSec() > m_settledSec) {
     m_soundSettledSec = m_settledSec;
@@ -1687,6 +1752,12 @@ void App::RenderOutput() {
   CheckBandEdge(settings);
   if (settings.layout != StereoLayout::Mono)
     m_last3D = settings.layout;
+  FollowSoundSwitch();
+  if (m_recorder.Recording() && m_frame)
+    m_recorder.SetView({settings.layout, settings.swapEyes, settings.trimAbove, settings.trimBelow,
+                        {settings.sourceX, settings.sourceY, settings.sourceWidth,
+                         settings.sourceHeight},
+                        interval, !m_capture->NoSignal() && !WaitingForCard()});
 
   const bool overlay = m_showOverlay || CardAway();
   if (overlay)
@@ -1957,10 +2028,7 @@ int App::RenderSettingsUI() {
   toggleRow("Swap eyes", m_swapEyes);
   if (toggleRow("Sound", m_playSound)) {
     SaveSettings();
-    if (!m_playSound)
-      m_sound.Stop();
-    else if (m_active)
-      m_sound.Start(m_devices[m_deviceIdx].symbolicLink);
+    FollowSoundSwitch();
   }
   if (const std::string problem = m_sound.Problem(); !problem.empty()) {
     ImGui::SetCursorPosX(rowLeft);
@@ -2016,17 +2084,50 @@ int App::RenderSettingsUI() {
   }
   endCard();
 
-  ImGui::SetCursorPosX(px(kMargin + 4.0f));
-  ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
-  ImGui::TextUnformatted(m_showAdvanced ? "Hide advanced" : "Advanced");
-  ImGui::PopStyleVar();
-  ImGui::PopStyleColor();
-  if (ImGui::IsItemHovered())
-    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-  if (ImGui::IsItemClicked())
-    m_showAdvanced = !m_showAdvanced;
-  ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4.0f));
+  // Opens and closes a card with settings. One at a time, or the window gets too high.
+  const auto fold = [&](const char *closed, const char *open, bool &shown, bool &other) {
+    ImGui::SetCursorPosX(px(kMargin + 4.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+    ImGui::TextUnformatted(shown ? open : closed);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered())
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (ImGui::IsItemClicked()) {
+      shown = !shown;
+      other = false;
+    }
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4.0f));
+  };
+  const auto choiceRow = [&](const char *label, const auto &names, int &choice) {
+    bool changed = false;
+    comboRow(label, names[choice], true, [&] {
+      for (int i = 0; i < static_cast<int>(std::size(names)); ++i)
+        if (ImGui::Selectable(names[i], i == choice)) {
+          choice = i;
+          changed = true;
+        }
+    });
+    return changed;
+  };
+  fold("Recording", "Hide recording", m_showRecording, m_showAdvanced);
+  if (m_showRecording) {
+    beginCard();
+    int format = static_cast<int>(m_record.format), codec = !m_record.hevc, files = m_record.oneFile;
+    bool changed = choiceRow("3D format", kRecordFormats, format);
+    changed = choiceRow("Video", kRecordCodecs, codec) || changed;
+    changed = choiceRow("Signal changes", kRecordFiles, files) || changed;
+    changed = toggleRow("Only record 3D", m_record.only3D) || changed;
+    if (changed) {
+      m_record.format = static_cast<RecordFormat>(format);
+      m_record.hevc = codec == 0;
+      m_record.oneFile = files == 1;
+      SaveSettings();
+    }
+    endCard();
+  }
+  fold("Advanced", "Hide advanced", m_showAdvanced, m_showRecording);
   if (m_showAdvanced) {
     beginCard();
     comboRow("Capture format",
@@ -2052,18 +2153,12 @@ int App::RenderSettingsUI() {
         if (ImGui::Selectable(kEdgeChoices[i], i == m_edgeChoice))
           m_edgeChoice = i;
     });
-    const auto choiceRow = [&](const char *label, const auto &names, int &choice) {
-      comboRow(label, names[choice], true, [&] {
-        for (int i = 0; i < static_cast<int>(std::size(names)); ++i)
-          if (ImGui::Selectable(names[i], i == choice)) {
-            choice = i;
-            SaveSettings();
-          }
-      });
-    };
-    choiceRow("Blend for even motion", kBlendChoices, m_blendChoice);
-    choiceRow("Sound offset", kSoundOffsets, m_soundOffset);
-    choiceRow("Overlay pop-out", kPopOuts, m_popOut);
+    if (choiceRow("Blend for even motion", kBlendChoices, m_blendChoice))
+      SaveSettings();
+    if (choiceRow("Sound offset", kSoundOffsets, m_soundOffset))
+      SaveSettings();
+    if (choiceRow("Overlay pop-out", kPopOuts, m_popOut))
+      SaveSettings();
     if (toggleRow("Debug log", m_debugLog)) {
       if (!SetLogging(m_debugLog))
         m_debugLog = false;
@@ -2081,20 +2176,32 @@ int App::RenderSettingsUI() {
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(6.0f));
   }
   ImGui::SetCursorPosX(px(kMargin));
-  ImGui::BeginDisabled(m_deviceIdx < 0 && !m_active);
-  ImGui::PushStyleColor(ImGuiCol_Button, m_active ? kStop : kAccent);
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, m_active ? kStopHover : kAccentHover);
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, m_active ? kStopHover : kAccentHover);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(12.0f));
-  ImGui::PushFont(m_boldFont, 17.0f);
-  const bool clicked = ImGui::Button(m_active ? "Stop" : "Start",
-                                     ImVec2(width - 2.0f * px(kMargin), px(46.0f)));
-  ImGui::PopFont();
-  ImGui::PopStyleVar();
-  ImGui::PopStyleColor(3);
-  ImGui::EndDisabled();
+  const float gap = px(10.0f), wide = width - 2.0f * px(kMargin);
+  const auto button = [&](const char *label, ImU32 color, ImU32 hovered, bool enabled) {
+    ImGui::BeginDisabled(!enabled);
+    ImGui::PushStyleColor(ImGuiCol_Button, color);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hovered);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, hovered);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(12.0f));
+    ImGui::PushFont(m_boldFont, 17.0f);
+    const bool pressed =
+        ImGui::Button(label, ImVec2(m_active ? (wide - gap) * 0.5f : wide, px(46.0f)));
+    ImGui::PopFont();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+    ImGui::EndDisabled();
+    return pressed;
+  };
+  const bool clicked = button(m_active ? "Stop" : "Start", m_active ? kStop : kAccent,
+                              m_active ? kStopHover : kAccentHover, m_active || m_deviceIdx >= 0);
+  if (m_active) {
+    ImGui::SameLine(0.0f, gap);
+    if (button(m_recorder.Recording() ? "Stop recording" : "Record", kAccent, kAccentHover,
+               !m_recorder.Saving()))
+      ToggleRecording();
+  }
 
-  const char *keys = "1   2D / 3D          2   Overlay          Esc   Stop";
+  const char *keys = "1   2D / 3D       2   Overlay       3   Record       Esc   Stop";
   ImGui::PushFont(nullptr, 13.0f);
   ImGui::SetCursorPosX((width - ImGui::CalcTextSize(keys).x) * 0.5f);
   ImGui::TextDisabled("%s", keys);
@@ -2172,7 +2279,12 @@ void App::RenderHeader() {
 void App::RenderStatus() {
   const auto px = [this](float size) { return std::round(size * m_scale); };
   ImDrawList *draw = ImGui::GetWindowDrawList();
-  const float top = ImGui::GetCursorPosY(), height = px(m_active ? 98.0f : 76.0f);
+  const std::string recording = RecordingText();
+  const float line = px(22.0f), top = ImGui::GetCursorPosY(),
+              height = px(m_active ? 98.0f : 76.0f) +
+                       (recording.empty()                              ? 0.0f
+                        : recording.find('\n') == std::string::npos ? line
+                                                                       : line * 2.0f);
   const ImVec2 from(px(kMargin), top), to(px(kSettingsWidth - kMargin), top + height);
   const StereoLayout layout = CurrentLayout();
   const bool stereo = m_active && m_frame && layout != StereoLayout::Mono;
@@ -2215,6 +2327,10 @@ void App::RenderStatus() {
   if (m_active) {
     ImGui::SetCursorPos(ImVec2(left, top + px(65.0f)));
     ImGui::TextDisabled("%s %s", OutputModeName(m_outputMode), m_outputVersion.c_str());
+  }
+  if (!recording.empty()) {
+    ImGui::SetCursorPos(ImVec2(left, top + px(m_active ? 87.0f : 65.0f)));
+    ImGui::TextUnformatted(recording.c_str());
   }
   ImGui::SetCursorPosY(top + height + px(12.0f));
 }
@@ -2297,7 +2413,7 @@ void App::RenderOverlay() {
   measured("Latency", "%.1f ms", m_latencyMs);
   if (noSignal && m_playSound)
     line("Sound latency", "-");
-  else if (m_sound.Delay() > 0.0)
+  else if (m_playSound && m_sound.Delay() > 0.0)
     measured("Sound latency", "%.1f ms", m_sound.Delay() * 1000.0);
   else
     line("Sound latency", m_playSound ? "no sound" : "off");
@@ -2311,6 +2427,11 @@ void App::RenderOverlay() {
   count("Skipped frames", m_skipped);
   count("Uneven frames", m_uneven);
   count("Missed refreshes", m_missedRefreshes);
+  if (m_recorder.Recording()) {
+    const Recorder::Status status = m_recorder.GetStatus();
+    line("Recording", "%s%s", TimeText(status.seconds).c_str(), status.waiting ? " (paused)" : "");
+    line("Not recorded", "%u", status.lost);
+  }
 
   ImDrawList *list = ImGui::GetForegroundDrawList();
   if (CardAway()) {
@@ -2325,7 +2446,8 @@ void App::RenderOverlay() {
   }
   // Wide enough for every number, so that it changes only with the names in it.
   if (!noSignal || m_overlayChars == 0)
-    m_overlayChars = 18 + static_cast<int>(std::max({size_t(11), FormatText().size(),
+    m_overlayChars = 18 + static_cast<int>(std::max({size_t(m_recorder.Recording() ? 16 : 11),
+                                                     FormatText().size(),
                                                      strlen(OutputModeName(m_outputMode)),
                                                      std::min<size_t>(m_outputVersion.size(), 25)}));
   const ImVec2 size(ImGui::CalcTextSize("0").x * m_overlayChars, ImGui::CalcTextSize(text.c_str()).y);
@@ -2354,6 +2476,9 @@ bool App::HandleKey(WPARAM key) {
     return true;
   case '2':
     m_showOverlay = !m_showOverlay;
+    return true;
+  case '3':
+    ToggleRecording();
     return true;
   case VK_ESCAPE:
     Stop();

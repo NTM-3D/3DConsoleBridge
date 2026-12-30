@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(3DConsoleBridge VERSION 1.0 LANGUAGES C CXX RC)
+project(3DConsoleBridge VERSION 1.1 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,11 +28,13 @@ add_executable(3DConsoleBridge WIN32
   src/DisplayXr.cpp
   src/LeiaWeaver.cpp
   src/Log.cpp
+  src/Recorder.cpp
   src/Renderer.cpp
   src/SignalMonitor.cpp
   src/Sound.cpp
   src/StereoDetector.cpp
   src/VBlankTimer.cpp
+  src/VideoEncoder.cpp
   src/app.rc
   ${imgui_SOURCE_DIR}/imgui.cpp
   ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -102,6 +104,9 @@ add_test(NAME edge COMMAND edge_test)
 add_executable(pacing_test tests/pacing_test.cpp)
 target_include_directories(pacing_test PRIVATE src)
 add_test(NAME pacing COMMAND pacing_test)
+add_executable(record_test tests/record_test.cpp)
+target_include_directories(record_test PRIVATE src)
+add_test(NAME record COMMAND record_test)
 add_executable(sound_test tests/sound_test.cpp)
 target_include_directories(sound_test PRIVATE src)
 add_test(NAME sound COMMAND sound_test)

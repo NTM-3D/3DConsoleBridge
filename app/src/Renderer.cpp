@@ -9,32 +9,6 @@
 #include <iterator>
 
 namespace {
-struct ShaderConfig {
-  int inputLayout;
-  int outputMode;
-  int swapEyes;
-  int showOverlay;
-  float trimAbove;
-  float trimBelow;
-  float pictureScale[2];
-  float sourceRect[4];
-  float nextShare;
-  float overlayShift;
-  float overlayScale[2];
-};
-static_assert(sizeof(ShaderConfig) % 16 == 0);
-
-// Width / height of one eye's picture as the console meant it.
-float PictureAspect(StereoLayout layout, float width, float height) {
-  const float aspect = width / height;
-  switch (layout) {
-  case StereoLayout::FramePacking: return 16.0f / 9.0f; // the only shape these modes have
-  case StereoLayout::SideBySide:   return aspect > 2.5f ? aspect / 2.0f : aspect; // full or half
-  case StereoLayout::TopAndBottom: return aspect < 1.2f ? aspect * 2.0f : aspect;
-  default:                         return aspect;
-  }
-}
-
 // Width / height of the area in which the viewer sees one eye's picture.
 float EyeAspect(OutputMode mode, float width, float height) {
   const float aspect = width / height;
@@ -59,6 +33,16 @@ ComPtr<ID3DBlob> Compile(const char *entry, const char *target) {
   return code;
 }
 } // namespace
+
+float PictureAspect(StereoLayout layout, float width, float height) {
+  const float aspect = width / height;
+  switch (layout) {
+  case StereoLayout::FramePacking: return 16.0f / 9.0f; // the only shape these modes have
+  case StereoLayout::SideBySide:   return aspect > 2.5f ? aspect / 2.0f : aspect; // full or half
+  case StereoLayout::TopAndBottom: return aspect < 1.2f ? aspect * 2.0f : aspect;
+  default:                         return aspect;
+  }
+}
 
 const char *OutputModeName(OutputMode mode) {
   switch (mode) {
@@ -362,9 +346,7 @@ void Renderer::Draw(ID3D11RenderTargetView *target, UINT width, UINT height,
   config.pictureScale[1] = std::min(1.0f, eye / picture);
   config.overlayScale[0] = std::min(1.0f, 16.0f / 9.0f / eye);
   config.overlayScale[1] = std::min(1.0f, eye / (16.0f / 9.0f));
-  const bool stereo = settings.output != OutputMode::Flat &&
-                      (settings.output != OutputMode::Anaglyph || settings.layout != StereoLayout::Mono);
-  config.overlayShift = stereo ? settings.overlayShift : 0.0f;
+  config.overlayShift = settings.output != OutputMode::Flat ? settings.overlayShift : 0.0f;
   m_context->UpdateSubresource(m_config.Get(), 0, nullptr, &config, 0, 0);
   DrawFullscreen(target, width, height, m_stereoShader.Get(), input, overlay,
                  settings.next);
@@ -470,7 +452,7 @@ bool Renderer::RenderOutputFrame(ID3D11ShaderResourceView *input,
     RenderSettings pass = settings;
     if (settings.output != OutputMode::LeiaSR) {
       Draw(m_outputRTV.Get(), m_outputWidth, m_outputHeight, input, overlay, pass);
-    } else if (settings.layout == StereoLayout::Mono) {
+    } else if (settings.layout == StereoLayout::Mono && (!overlay || settings.overlayShift == 0.0f)) {
       // Nothing to weave, and 2D is sharper without it.
       pass.output = OutputMode::Flat;
       Draw(m_outputRTV.Get(), m_outputWidth, m_outputHeight, input, overlay, pass);

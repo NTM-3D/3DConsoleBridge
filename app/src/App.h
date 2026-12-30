@@ -2,6 +2,7 @@
 
 #include "ScreenMode.h"
 #include "Capture.h"
+#include "Recorder.h"
 #include "Renderer.h"
 #include "SignalMonitor.h"
 #include "Sound.h"
@@ -63,6 +64,9 @@ private:
   void ResetDrawAhead();
   void Start();
   void Stop();
+  void ToggleRecording();
+  void FollowSoundSwitch();
+  std::string RecordingText() const;
   bool OpenStream(const CaptureFormat &format);
   bool WaitingForCard() const;
   bool CardAway() const;
@@ -116,6 +120,7 @@ private:
   std::unique_ptr<Capture> m_capture;
   SignalMonitor m_signal;
   Sound m_sound;
+  Recorder m_recorder;
 
   ImGuiContext *m_settingsContext = nullptr;
   ImGuiContext *m_overlayContext = nullptr;
@@ -159,6 +164,8 @@ private:
   int m_soundOffset = 0; // see kSoundOffsets
   int m_popOut = 1;      // see kPopOuts
   bool m_showAdvanced = false;
+  RecordOptions m_record;
+  bool m_showRecording = false;
   float m_scale = 1.0f; // of the settings window, 1 = 96 dpi
   int m_settingsHeight = 0;
   bool m_showOverlay = false;

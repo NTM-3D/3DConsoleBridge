@@ -420,7 +420,7 @@ void Capture::OnSample(IMFSample *sample, LONGLONG timestamp) {
     return;
   }
 
-  std::lock_guard<std::mutex> guard(m_lock);
+  std::unique_lock<std::mutex> guard(m_lock);
   if (!m_sourceReader)
     return;
 
@@ -461,6 +461,10 @@ void Capture::OnSample(IMFSample *sample, LONGLONG timestamp) {
   } else {
     ++m_skipped;
   }
+  const UINT width = std::min(desc.Width, m_width), height = std::min(desc.Height, m_height);
+  guard.unlock();
+  if (onFrame)
+    onFrame(texture.Get(), subresource, width, height, arrival, steps);
 }
 
 FramePtr Capture::NextFrame(double now, int held, double refresh) {

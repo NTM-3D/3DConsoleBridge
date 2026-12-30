@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <d3d11.h>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -72,6 +73,11 @@ public:
   double MeasuredFps();   // frames that really arrived, over the last seconds, 0 = not known yet
   bool NoSignal();        // no frames, or only the few that cards send without a console
   void SetInputGone(bool gone) { m_inputGone = gone; } // what the card itself says
+
+  // Called on another thread with every frame that arrives, and how many the card lost before
+  // it plus one. Set it before the first start.
+  std::function<void(ID3D11Texture2D *texture, UINT subresource, UINT width, UINT height,
+                     double arrival, int steps)> onFrame;
 
   // An error code once Windows reported that the stream broke, otherwise S_OK.
   HRESULT Error() const { return m_error; }

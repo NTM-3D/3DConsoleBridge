@@ -39,6 +39,7 @@ Statements are marked where it matters:
   - [DisplayXR](#displayxr)
   - [Other outputs](#other-outputs)
   - [Sound](#sound)
+  - [Recording](#recording)
   - [Overlay and log](#overlay-and-log)
   - [When the card disappears](#when-the-card-disappears)
   - [When the display restarts](#when-the-display-restarts)
@@ -614,6 +615,39 @@ that is stuck isn't known. The log now says how much sound came from the card, h
 
 If the sound is heard twice, the option "Listen to this device" is turned on for the card in Windows' sound settings.
 
+### Recording
+
+Version 1.1 can record what the card sends while it is played on any output. Two rules shaped it: playing must never wait for the recording, and the file must
+hold the console's own frames at their own size and rate, whatever the display does.
+
+**The path of a recorded frame.** The thread that gets a frame from the card first queues it for the display. Then it only orders a copy of it
+from the graphics card, into a texture that a second Direct3D device can use. Everything else happens on that second device and on a thread of its own, both with
+low priority: arranging the two eyes in the chosen format, encoding and saving. Up to 16 frames can wait. If the PC falls further behind, frames are left out of the recording and counted, and
+the game goes on. **Measured:** ordering the copy takes 0.21 ms per frame on average.
+
+**Encoders.** The program asks Windows Media Foundation for the encoder of the graphics card that draws. It takes H.264 if there is no H.265. An encoder gets the frames as textures.
+If its driver doesn't take them, they go through the main memory, and without any encoder on the card the processor encodes H.264. The average is set to 0.2 bits per pixel in H.265 and 0.35 in H.264, with a frame
+to jump to every two seconds.
+
+| Test on a real PC | Frames | Lost |
+|---|---|---|
+| NVIDIA, H.265, one file across 2D and 3D switches | 13,812 | 0 |
+| NVIDIA, H.264, Full Side by Side, 3840x1080 at 60 fps | 14,534 | 0 |
+| AMD, H.265, one file across 2D and 3D switches | 6037 | 0 |
+
+**The encoder was fast, but nobody listened.** **Measured:** the first test version lost 1511 of about 9100 frames at 3840x1080 and 60 fps on the NVIDIA card. It asked
+the encoder for finished frames again and again with a pause of 1 ms in between, and Windows can make such a pause up to 16 ms long, nearly the whole time of a frame. **Simulated:** the same loss
+appeared with an artificial encoder. Now the encoder wakes the program when it has something to say, and no frame was lost since.
+
+**When the console changes its signal,** it comes and goes for a moment and can look like something else. A signal has to stay the same for 2 seconds before anything more is recorded, so
+the flicker makes no files. Files under 5 seconds that were ended by another change are deleted. For *One file for everything*, every signal is brought to 1080p per eye.
+
+**Time stamps.** The file keeps the console's exact rate, such as 24000/1001. 23.976 and 24 can't be told apart at the start, so the rate is worked out over the whole run and the times are
+written at the end. The sound follows the clock of the PC, so the length of a second of the video is adjusted to what the PC measured. Otherwise the two would drift apart over an hour. Windows' own MP4 writer
+wasn't used: the program writes the file itself. Its tables come last, which is why a file is only complete once the recording has been stopped.
+
+**The overlay is not recorded.** It is drawn for the output, after the frame has been copied for the recording.
+
 ### Overlay and log
 
 The overlay shows measured values only, and "measuring" until a value can be relied on.
@@ -632,7 +666,8 @@ The overlay shows measured values only, and "measuring" until a value can be rel
 The last four have different causes, and telling them apart was what made the stutter possible to solve. The debug log
 lists every uneven frame with its time and its cause.
 
-In 3D, the overlay floats slightly in front of the picture, so that it doesn't seem to be behind the objects it covers.
+On a 3D output, the overlay floats slightly in front of the picture, so that it doesn't seem to be behind the objects it covers. In version 1.0 it lost that depth in 2D with LeiaSR and
+red/cyan, because 2D was drawn as one flat picture there. Now LeiaSR weaves 2D too while the overlay is on. With the overlay off, 2D goes to the display unwoven, which is sharper.
 
 ### When the card disappears
 
@@ -704,6 +739,7 @@ switched off on a PC that turns out to be too slow for it.
 
 ### Not tested
 
+- Recording with an Intel graphics card, and the two fallbacks through the main memory and on the processor, on a real PC
 - The new LeiaSR interface (SDK 1.39) on a real display
 - Column Interlaced and Checkerboard on a real display. Row Interlaced worked well on a passive 3D 4K TV.
 - The automatically recommended modes on both displays, except in a simulation

@@ -263,11 +263,14 @@ void Sound::Play(HANDLE captureReady, HANDLE renderReady) {
     DWORD flags = 0;
     UINT64 capturedAt = 0; // in units of 100 ns
     while ((hr = reader->GetBuffer(&data, &frames, &flags, nullptr, &capturedAt)) == S_OK) {
-      buffer.Push(flags & AUDCLNT_BUFFERFLAGS_SILENT ? nullptr
-                                                     : reinterpret_cast<const float *>(data),
-                  frames,
-                  flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR ? NowSec() - double(frames) / kRate
-                                                              : capturedAt * 1e-7);
+      const float *samples =
+          flags & AUDCLNT_BUFFERFLAGS_SILENT ? nullptr : reinterpret_cast<const float *>(data);
+      const double firstAt = flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR
+                                 ? NowSec() - double(frames) / kRate
+                                 : capturedAt * 1e-7;
+      buffer.Push(samples, frames, firstAt);
+      if (onSound)
+        onSound(samples, frames, firstAt);
       if ((!reported || !m_heard) && !(flags & AUDCLNT_BUFFERFLAGS_SILENT))
         for (UINT32 i = 0; i < frames * 2; ++i)
           loudest = std::max(loudest, std::abs(reinterpret_cast<const float *>(data)[i]));
