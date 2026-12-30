@@ -19,7 +19,7 @@ It works without modifying the console, and you can still record or stream with 
 <table>
   <tr>
     <td><img src="Images/main_window.png" width="200" alt="Main window of 3DConsoleBridge"></td>
-    <td><img src="Images/overlay_3d.png" width="495" alt="3D game with the overlay, one image per eye"></td>
+    <td><img src="Images/overlay_3d.png" width="515" alt="3D game with the overlay, one image per eye"></td>
   </tr>
   <tr>
     <td>Main window</td>
@@ -159,6 +159,10 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 | `3` | Start and stop recording |
 | `Esc` | Stop |
 
+The settings under Advanced can normally stay as they are. The program finds out most of them by itself.
+
+<img src="Images/advanced_settings.png" width="200" alt="The window with the Advanced settings open">
+
 So far it has been used on a glasses-free monitor, with both LeiaSR and DisplayXR, on XREAL glasses, and on a passive 3D 4K TV from LG with Row Interlaced. Reports from other 3D TVs and monitors are welcome.
 
 [More about the program](app/README.md): sound, recording, stutter, refresh rates and how detection works.
@@ -168,6 +172,8 @@ So far it has been used on a glasses-free monitor, with both LeiaSR and DisplayX
 ## Record
 
 Press Record or key 3 while you play. 3DConsoleBridge saves the video and sound of the capture card as MP4 in the folder `Recordings` next to the program. It doesn't matter what you play on: on a glasses-free display or AR glasses you still get a normal 3D video. The overlay is not in the recording.
+
+<img src="Images/recording_settings.png" width="200" alt="The window with the Recording settings open">
 
 - 3D format: Full or Half Side by Side, or Full or Half Over/Under. In Full Side by Side, 1080p 3D becomes 3840x1080 and 720p 3D becomes 2560x720.
 - H.265 or H.264. H.264 opens in more programs, but its files are nearly twice as large.
