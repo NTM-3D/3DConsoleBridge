@@ -29,8 +29,8 @@ The normal sizes, such as 1920x1080, are still there for OBS and other programs.
 Both chips can hold only 2048 lines of a picture, so 1080p 3D is stored in 2046 lines and enlarged again.
 That softens it slightly from top to bottom.
 
-**No HDCP:** this firmware doesn't support HDCP copy protection. A PS3 always uses it, so it gives a black screen when plugged straight into
-either card and needs an HDMI splitter in between. On a PS4, turn HDCP off: Settings > System > Enable HDCP.
+**No HDCP:** this firmware doesn't support HDCP copy protection on either card. Every source that sends HDCP needs an HDMI splitter in between,
+otherwise the screen stays black. A PS3 always sends it. On a PS4, you can turn it off: Settings > System > Enable HDCP.
 
 ## Flashing on Windows
 

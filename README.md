@@ -63,7 +63,7 @@ It works without modifying the console, and you can still record or stream with 
 ## What you need
 
 - A PS3, PS4, Xbox 360 or other console with 3D games.
-- For a PS3: an [HDMI splitter](#hardware-examples) between the console and the capture card, whichever card you have. See [Hardware connection](#hardware-connection).
+- An [HDMI splitter](#hardware-examples) between the console and the capture card, needed with both cards for a PS3 and every other source that sends HDCP. See [Hardware connection](#hardware-connection).
 - A USB 3.0 capture card with a MacroSilicon **MS2130** or **MS2130S** chip, on a USB 3.0 port. The full 3D sizes don't fit through USB 2.0.
 - A PC with Windows 10 version 1809 or later and a DirectX 11 graphics card.
 - A display:
@@ -77,25 +77,15 @@ It works without modifying the console, and you can still record or stream with 
 
 > **Tip:** Plug the card straight into its own USB 3 port, not into a hub. If frames go missing or the card drops off USB, try another port and cable first.
 
+**MS2130 and MS2130S capture cards** are connected the same way:
+```
+PS3/PS4/Xbox 360 etc → HDMI splitter → MS2130 or MS2130S capture card → PC
+```
+
 > [!IMPORTANT]
-> **A PS3 needs the HDMI splitter with both cards, also with the MS2130S.** The PS3 always sends its picture with HDCP copy protection, and this firmware doesn't support HDCP. Plugged straight into the card, a PS3 gives a **black screen**.
->
-> On a PS4, turn HDCP off: Settings > System > Enable HDCP.
-
-**PS3, with either card:**
-```
-PS3 → HDMI splitter → MS2130 or MS2130S capture card → PC
-```
-
-**MS2130S capture card:**
-```
-PS4/Xbox 360 etc → MS2130S capture card → PC
-```
-
-**MS2130 capture card:**
-```
-PS4/Xbox 360 etc → HDMI splitter → MS2130 capture card → PC
-```
+> **Both cards need the HDMI splitter for every source that sends HDCP copy protection.** This firmware doesn't support HDCP, so without the splitter you get a **black screen**.
+> - A PS3 always sends HDCP, so it always needs the splitter.
+> - A console that doesn't send HDCP can also go straight into either card. On a PS4, you can turn HDCP off: Settings > System > Enable HDCP.
 
 **Another capture card, with an EDID emulator:**
 ```
