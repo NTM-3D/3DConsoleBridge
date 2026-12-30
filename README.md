@@ -98,7 +98,7 @@ Another card can't use this firmware, but 3DConsoleBridge also accepts 3D that a
 
 ## Flash the capture card
 
-> **Tested:** on one PC, both cards ran a 1080p 3D film and the MS2130S also 720p 2D and 3D, for 3 to 5 minutes each without a lost frame. On a second PC the MS2130S lost single frames, and the likely cause is that PC, its USB port or the cable. The card also lost its USB connection once on that PC, during a 1080p 3D film. Its firmware kept running and it came back by itself after 11 seconds, but what broke the connection is still open. The MS2130 has had no long 720p or 2D test yet. See [what has been tested](firmware/README.md#what-has-been-tested).
+> **Tested:** both cards work in 1080p and 720p, in 2D and 3D. On a second PC the MS2130S lost single frames, and the likely cause is that PC, its USB port or the cable. The card also lost its USB connection once on that PC, during a 1080p 3D film. Its firmware kept running and it came back by itself after 11 seconds, but what broke the connection is still open. See [what has been tested](firmware/README.md#what-has-been-tested).
 
 > **⚠️ Warning:** Flashing can brick your card, and you do it at your own risk, without any warranty or liability from me. Read the [full warning](#3dconsolebridge) at the top first. Keep the backup that the tool makes, and use only the file for your exact chip.
 

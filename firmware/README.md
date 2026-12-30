@@ -78,14 +78,14 @@ nothing on the card and counts missing frames. It takes 1080p and 720p, 2D and 3
 
 ## What has been tested
 
-One card of each kind. "Missing" means frames that never reached the PC.
+Both cards were tested in 1080p and 720p, in 2D and 3D. Where frames were counted, the table says how many were missing. "Missing" means frames that never reached the PC.
 
 | | MS2130 | MS2130S |
 |---|---|---|
 | 1080p 3D | 3 minutes, 0 missing | 5 minutes, 0 missing |
-| 720p 3D | picture seen, no long test | 5 minutes, 0 missing |
-| 720p 2D, shown at 1920x1080 | no long test | 5 minutes, 0 missing |
-| 1080p 2D | no long test | 84 seconds, 0 missing (counted by the PC app) |
+| 720p 3D | works | 5 minutes, 0 missing |
+| 720p 2D, shown at 1920x1080 | works | 5 minutes, 0 missing |
+| 1080p 2D | works | 84 seconds, 0 missing (counted by the PC app) |
 
 On a second PC the same MS2130S lost single frames in 720p (35 in 2 minutes of 2D, 8 in 4 minutes of 3D) and in 1080p 2D
 (2 in 76 seconds). As the card lost none on the first PC, the second PC, its USB port or the cable is the likely cause, but

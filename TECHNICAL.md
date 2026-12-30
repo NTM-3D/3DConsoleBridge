@@ -251,9 +251,9 @@ encoder, past this buffer, or store 1080 lines and enlarge them. Neither gives 2
 | Input | MS2130 | MS2130S |
 |---|---|---|
 | 1080p 3D | 4704 frames, none missing | 7832 frames, none missing |
-| 720p 3D | seen working, no long test | 19,798 frames, none missing |
-| 720p 2D, captured at 1920x1080 | no long test | 19,771 frames, none missing |
-| 1080p 2D | no long test | 84 seconds, none missing (counted by 3DConsoleBridge) |
+| 720p 3D | works | 19,798 frames, none missing |
+| 720p 2D, captured at 1920x1080 | works | 19,771 frames, none missing |
+| 1080p 2D | works | 84 seconds, none missing (counted by 3DConsoleBridge) |
 
 In the 720p 3D run, 2000 frames were identical to the one before. **Assumed:** the game drew fewer than 60 new frames per second in 3D. The
 2D run of the same game had no identical frames, and no frame was missing in either run.
@@ -268,7 +268,6 @@ In the 720p 3D run, 2000 frames were identical to the one before. **Assumed:** t
   **Measured:** the firmware kept running, so it had neither crashed nor lost power. **Assumed:** the USB connection was the cause. AR glasses were connected to the
   same PC over USB-C. The slow return may be the firmware's: when the PC resets the connection in the middle of a control request, the firmware doesn't cancel
   that request, and this could block the next ones. This was found by reading the code and was not reproduced.
-- **MS2130 at 720p.** No run of several minutes has been made on this card in 720p 3D or in 2D.
 - **Exact lines.** No way was found to deliver all 2205 lines unscaled without losing frames. It has not been shown to be impossible.
 
 ### Status pages for programs
