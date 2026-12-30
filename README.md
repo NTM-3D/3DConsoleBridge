@@ -172,7 +172,7 @@ Press Record or key 3 while you play. 3DConsoleBridge saves the video and sound 
 - 3D format: Full or Half Side by Side, or Full or Half Over/Under. In Full Side by Side, 1080p 3D becomes 3840x1080 and 720p 3D becomes 2560x720.
 - H.265 or H.264. H.264 opens in more programs, but its files are nearly twice as large.
 - Signal changes: a new file each time the console changes between 2D and 3D, the resolution or the frame rate, or one file for everything. With a new file each time, 2D parts are saved as normal 2D video. One file for everything stays in the 3D format you chose, and 2D parts show the same picture to both eyes. The short flicker while a console switches doesn't create files.
-- Only record 3D leaves out everything in 2D, such as menus.
+- "Only record 3D" leaves out everything in 2D, such as menus.
 
 The video encoder of the graphics card does the work, so playing comes first. If the PC can't keep up, frames are missing in the recording and not in the game, and the window shows how many. Recording was tested on NVIDIA and AMD graphics cards without a lost frame. Stop the recording before you turn off the PC, because a file is only complete then.
 

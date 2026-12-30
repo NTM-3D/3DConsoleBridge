@@ -59,7 +59,7 @@ Under Recording you choose, for the next recording:
 - 3D format: Full or Half Side by Side, or Full or Half Over/Under. Full keeps every line and column: 3840x1080 or 1920x2160 for 1080p 3D, 2560x720 or 1280x1440 for 720p 3D.
 - Video: H.265, or H.264 for programs that can't open H.265. H.264 files are nearly twice as large.
 - Signal changes: *New file* starts another file each time the console changes between 2D and 3D, 720p and 1080p, or the frame rate. 2D then becomes a normal 2D video. *One file for everything* always uses 1080p per eye in the chosen 3D format: 720p is enlarged, and 2D stays in that 3D format too, with the same picture for both eyes.
-- Only record 3D leaves out everything in 2D.
+- "Only record 3D" leaves out everything in 2D.
 
 While a console switches, the signal comes and goes. Recording waits until it has been steady for 2 seconds, so the switch itself isn't recorded. If the same signal comes back, the same file goes on. A file that would be shorter than 5 seconds because the console changed again is not kept. After a minute without a signal the file is closed, and a new one starts when the signal is back.
 
