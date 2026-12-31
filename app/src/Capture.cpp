@@ -272,6 +272,7 @@ bool Capture::StartDevice(const std::wstring &symbolicLink, const CaptureFormat 
     m_lastTimestamp = 0;
     m_formatInterval = double(format.fpsDenominator) / std::max(1u, format.fpsNumerator);
     m_clock.Reset(m_formatInterval);
+    m_sourceFps = 0.0;
     m_watch.Reset();
     m_wasGone = false;
     m_stamps = m_clock;
@@ -371,6 +372,7 @@ int Capture::CountSteps(LONGLONG timestamp) {
     m_firstSec = m_lastArrivalSec;
     m_stamps.Reset(m_formatInterval);
     m_clock.Reset(m_formatInterval);
+    m_sourceFps = 0.0;
     m_allowance.Reset();
     m_gaps.clear();
     m_rate.Reset();
@@ -437,7 +439,7 @@ void Capture::OnSample(IMFSample *sample, LONGLONG timestamp) {
     m_arrivals.Add(arrival, 1);
     m_rate.Add(arrival, steps);
   }
-  if (m_rate.Seconds() > kRateSeconds)
+  if (m_sourceFps == 0.0 && m_rate.Seconds() > kRateSeconds)
     m_clock.SetInterval(VideoInterval(m_rate.Interval()));
 
   // The display is behind: give up the oldest frame to keep the delay bounded.
@@ -506,6 +508,8 @@ FramePtr Capture::NextFrameBlended(double now, double refresh, FramePtr &next, f
 
 double Capture::FrameInterval() {
   std::lock_guard<std::mutex> guard(m_lock);
+  if (m_sourceFps != 0.0)
+    return 1.0 / m_sourceFps;
   return m_rate.Seconds() > kRateSeconds ? VideoInterval(m_rate.Interval()) : m_clock.Interval();
 }
 
@@ -513,12 +517,23 @@ bool Capture::RateKnown() {
   std::lock_guard<std::mutex> guard(m_lock);
   // A rate that no video has is more often a measurement that went wrong.
   const bool usual = VideoInterval(m_rate.Interval()) != m_rate.Interval();
-  return m_rate.Seconds() > (usual ? kRateSeconds : 25.0);
+  return m_sourceFps != 0.0 || m_rate.Seconds() > (usual ? kRateSeconds : 25.0);
 }
 
 double Capture::MeasuredFps() {
   std::lock_guard<std::mutex> guard(m_lock);
   return m_arrivals.Seconds() > 2.0 ? 1.0 / m_arrivals.Interval() : 0.0;
+}
+
+double Capture::SourceFps(double seconds) {
+  std::lock_guard<std::mutex> guard(m_lock);
+  return m_rate.Seconds() > seconds ? 1.0 / m_rate.Interval() : 0.0;
+}
+
+void Capture::SetSourceFps(double fps) {
+  std::lock_guard<std::mutex> guard(m_lock);
+  m_sourceFps = fps;
+  m_clock.SetInterval(1.0 / fps);
 }
 
 bool Capture::NoSignal() {

@@ -33,7 +33,6 @@ constexpr double kAnalysisIntervalSec = 0.1;
 constexpr double kSettingsIntervalSec = 1.0 / 15.0; // while video is running
 
 constexpr ScreenMode kDesktopMode = {0, 0, 1}; // "Same as desktop"
-constexpr double kModeFps[2] = {24000.0 / 1001, 60000.0 / 1001};
 constexpr const wchar_t *kModeKeys[2][2] = {{L"Mode1080pSize", L"Mode1080pMilliHz"},
                                              {L"Mode720pSize", L"Mode720pMilliHz"}};
 
@@ -90,13 +89,6 @@ std::string ToUtf8(const std::wstring &text) {
   WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), result.data(),
                       size, nullptr, nullptr);
   return result;
-}
-
-// Firmware may add up to three unused lines at the bottom, because Windows has
-// trouble with odd heights such as 2205.
-bool IsFramePackedSize(UINT width, UINT height) {
-  return (width == 1920 && height >= 2205 && height <= 2208) ||
-         (width == 1280 && height >= 1470 && height <= 1472);
 }
 
 // The same two eyes at full size, but with the blank lines already removed.
@@ -872,6 +864,9 @@ void App::RefreshScreenModes() {
   if (!ownSizeOnly)
     size = SuggestSize(size, own, m_screenModes, m_outputMode == OutputMode::SideBySide ? 2 : 1,
                        m_outputMode == OutputMode::TopAndBottom ? 2 : 1);
+  m_suggestedSize = size;
+  m_desktopMode = {now.dmPelsWidth, now.dmPelsHeight,
+                   m_activeMode.milliHz == 0 ? CurrentMilliHz(device) : 0};
   std::string sizes;
   for (size_t i = 0; i < m_screenModes.size(); ++i)
     if (i == 0 || m_screenModes[i].width != m_screenModes[i - 1].width ||
@@ -879,22 +874,27 @@ void App::RefreshScreenModes() {
       sizes += " " + std::to_string(m_screenModes[i].width) + "x" +
                std::to_string(m_screenModes[i].height);
   Log("Sizes:%s", sizes.c_str());
+  SuggestModes();
+}
+
+void App::SuggestModes() {
   // Judged by the rates that were measured, where they are known.
   std::vector<ScreenMode> real = m_screenModes;
   for (ScreenMode &m : real)
     if (const UINT other = OtherRate(m))
       m.milliHz = other;
-  const int desktopMilliHz = static_cast<int>(CurrentMilliHz(device));
   for (int i = 0; i < 2; ++i) {
-    const ScreenMode best = SuggestMode(real, size.width, size.height, kModeFps[i]);
+    const ScreenMode best =
+        SuggestMode(real, m_suggestedSize.width, m_suggestedSize.height, m_matchFps[i]);
     for (size_t m = 0; m < real.size(); ++m)
       if (real[m] == best)
         m_suggestedMode[i] = m_screenModes[m];
     m_suggestedIsDesktop[i] =
-        m_activeMode.milliHz == 0 && size.width == now.dmPelsWidth &&
-        size.height == now.dmPelsHeight &&
-        std::abs(static_cast<int>(m_suggestedMode[i].milliHz) - desktopMilliHz) <= 10;
-    Log("Suggested for %.2f fps: %s", kModeFps[i], ModeText(m_suggestedMode[i]).c_str());
+        m_desktopMode.milliHz != 0 && m_suggestedMode[i].width == m_desktopMode.width &&
+        m_suggestedMode[i].height == m_desktopMode.height &&
+        std::abs(static_cast<int>(m_suggestedMode[i].milliHz) -
+                 static_cast<int>(m_desktopMode.milliHz)) <= 10;
+    Log("Matches %.3f fps: %s", m_matchFps[i], ModeText(m_suggestedMode[i]).c_str());
   }
 }
 
@@ -1037,6 +1037,7 @@ bool App::OpenStream(const CaptureFormat &format) {
   std::fill(std::begin(m_loggedCounters), std::end(m_loggedCounters), 0);
   m_blendDecision.Reset();
   m_blend = false;
+  m_rateMatched = false;
   m_edgeTimes = m_edgeTrim[0] = m_edgeTrim[1] = 0;
   return true;
 }
@@ -1049,6 +1050,16 @@ bool App::WaitingForCard() const {
 // Whether it has been failing for long enough to say so. Changing the format can take a moment.
 bool App::CardAway() const {
   return m_troubleSec != 0.0 && NowSec() - m_troubleSec > 1.0;
+}
+
+// What is shown large on the output.
+std::string App::OverlayMessage() const {
+  if (CardAway())
+    return m_cardGone ? "Card disconnected, waiting" : "Waiting for the card";
+  // The card mostly answers before the first frame, and then there is nothing to say.
+  if (Matching() && !WaitingForCard() && !m_capture->NoSignal() && NowSec() - m_openedSec > 1.0)
+    return "Auto matching...";
+  return "";
 }
 
 // Keeps the last picture on screen while a broken stream is opened again. Consoles
@@ -1309,9 +1320,47 @@ void App::StopWithMessage(const std::wstring &message) {
   MessageBoxW(m_hwndSettings, message.c_str(), kTitle, MB_OK | MB_ICONWARNING);
 }
 
+// "Auto match" goes by the rate that the console really sends in 3D, such as 60.000 or 59.940.
+// The card knows it at once. If it can't be asked, the frames have to be timed first.
+void App::MatchFrameRate() {
+  if (m_capture->NoSignal())
+    m_rateMatched = false; // it may be another console afterwards
+  if (m_rateMatched ||
+      LayoutForSize(m_openFormat.width, m_openFormat.height) == StereoLayout::Mono)
+    return;
+  UINT width = 0, height = 0;
+  const bool same = m_signal.Get(width, height) && width == m_openFormat.width;
+  double fps = same ? m_signal.Fps() : 0.0;
+  if (fps == 0.0)
+    fps = StandardRate(m_capture->SourceFps(4.0));
+  if (fps != 0.0)
+    m_capture->SetSourceFps(fps);
+  else
+    fps = m_capture->SourceFps(10.0); // no usual rate, but that long can't be a mistake
+  if (fps == 0.0)
+    return;
+  m_rateMatched = true;
+  double &match = m_matchFps[m_openFormat.width == 1920 ? 0 : 1];
+  if (match == fps)
+    return;
+  match = fps;
+  SuggestModes();
+}
+
+// Whether the display waits for that, so that it switches only once. Not for longer than
+// timing the frames takes.
+bool App::Matching() const {
+  const ScreenMode &chosen = m_chosenMode[m_openFormat.width == 1920 ? 0 : 1];
+  return m_active && !m_rateMatched && NowSec() - m_openedSec < 15.0 &&
+         LayoutForSize(m_openFormat.width, m_openFormat.height) != StereoLayout::Mono &&
+         !(chosen == kDesktopMode) && !Offered(chosen);
+}
+
 // Switches the output display to the mode picked for what the console sends now,
 // and back when the console leaves 3D.
 void App::ApplyScreenMode() {
+  if (Matching())
+    return;
   UINT width = m_openFormat.width, height = m_openFormat.height;
   if (LayoutForSize(width, height) == StereoLayout::Mono && NowSec() - m_inputHeightSinceSec > 0.5)
     m_signal.Get(width, height); // captured in another size, but what counts is the console
@@ -1509,10 +1558,9 @@ void App::CheckBandEdge(const RenderSettings &settings) {
   std::vector<uint8_t> pixels;
   UINT width = 0;
   if (m_renderer->FetchLines(pixels, width)) {
-    const UINT first = m_edgeFirst[0] - kEdgeLines;
-    const auto line = [&](UINT y) {
+    const auto line = [&](UINT y) { // as they were read, see below
       BandLine colors;
-      const uint8_t *row = &pixels[size_t(y - first) * width * 4];
+      const uint8_t *row = &pixels[size_t(y) * width * 4];
       const UINT left = static_cast<UINT>(settings.sourceX),
                  right = std::min(width, static_cast<UINT>(settings.sourceX + settings.sourceWidth));
       for (UINT x = left + 4; x < right; x += 8)
@@ -1520,16 +1568,21 @@ void App::CheckBandEdge(const RenderSettings &settings) {
       return colors;
     };
     std::array<float, 3> band = {};
-    const BandLine middle = line((m_edgeFirst[0] + m_edgeFirst[1]) / 2);
+    constexpr UINT kPart = kEdgeLines + 1;
+    const BandLine middle = line(kPart * 2);
     for (const auto &color : middle)
       for (int c = 0; c < 3; ++c)
         band[c] += color[c] / middle.size();
-    std::vector<BandLine> above, below;
-    for (UINT i = 0; i <= kEdgeLines; ++i) {
-      above.push_back(line(m_edgeFirst[0] - i));
-      below.push_back(line(m_edgeFirst[1] + i));
+    std::vector<BandLine> top, above, below, bottom;
+    for (UINT i = 0; i < kPart; ++i) {
+      top.push_back(line(i));
+      above.push_back(line(kPart * 2 - 1 - i));
+      below.push_back(line(kPart * 3 + i));
+      bottom.push_back(line(kPart * 5 - 1 - i));
     }
-    const int seen[2] = {TouchedLines(above, band), TouchedLines(below, band)};
+    // Both eyes have the same border, so each edge at the band is compared to the other eye's.
+    const int seen[2] = {MixedLines(TouchedLines(above, band), TouchedLines(bottom, band)),
+                         MixedLines(TouchedLines(below, band), TouchedLines(top, band))};
     // Only what shows up in several pictures in a row is the card's doing.
     if (seen[0] >= 0 && seen[1] >= 0) {
       m_edgeTimes = seen[0] == m_edgeSeen[0] && seen[1] == m_edgeSeen[1] ? m_edgeTimes + 1 : 1;
@@ -1552,11 +1605,13 @@ void App::CheckBandEdge(const RenderSettings &settings) {
   // A line that is only partly in the eye counts as next to the band.
   const double top = settings.sourceY + settings.sourceHeight * 24.0 / 49.0,
                bottom = settings.sourceY + settings.sourceHeight * 25.0 / 49.0;
-  m_edgeFirst[0] = static_cast<UINT>(std::ceil(top - 0.01)) - 1;
-  m_edgeFirst[1] = static_cast<UINT>(std::floor(bottom + 0.01));
-  const UINT first = m_edgeFirst[0] - kEdgeLines;
-  m_renderer->StartReadingLines(m_frame->texture.Get(), first,
-                                m_edgeFirst[1] + kEdgeLines + 1 - first);
+  const UINT above = static_cast<UINT>(std::ceil(top - 0.01)) - 1, // the last line of the upper eye
+             below = static_cast<UINT>(std::floor(bottom + 0.01)),
+             last = static_cast<UINT>(settings.sourceY + settings.sourceHeight) - 1;
+  m_renderer->StartReadingLines(m_frame->texture.Get(),
+                                {static_cast<UINT>(settings.sourceY), above - kEdgeLines,
+                                 (above + below) / 2, below, last - kEdgeLines},
+                                kEdgeLines + 1);
 }
 
 StereoLayout App::CurrentLayout() const {
@@ -1624,6 +1679,8 @@ int App::Run() {
       RecoverStream();
     if (m_active)
       FollowInputSize();
+    if (m_active)
+      MatchFrameRate();
     if (m_active)
       ApplyScreenMode();
     if (m_active)
@@ -1759,7 +1816,7 @@ void App::RenderOutput() {
                          settings.sourceHeight},
                         interval, !m_capture->NoSignal() && !WaitingForCard()});
 
-  const bool overlay = m_showOverlay || CardAway();
+  const bool overlay = m_showOverlay || !OverlayMessage().empty();
   if (overlay)
     RenderOverlay();
   const bool shown = m_renderer->RenderOutputFrame(
@@ -2043,11 +2100,10 @@ int App::RenderSettingsUI() {
   ImGui::TextDisabled("Switch the display while playing");
   for (int i = 0; i < 2; ++i) {
     const bool desktop = m_chosenMode[i] == kDesktopMode;
-    const bool suggested = !desktop && (!Offered(m_chosenMode[i]) ||
-                                        m_chosenMode[i] == m_suggestedMode[i]);
-    const ScreenMode shown = desktop || !suggested ? m_chosenMode[i] : m_suggestedMode[i];
+    const bool match = !desktop && !Offered(m_chosenMode[i]);
     comboRow(i == 0 ? "3D 1080p, 24 fps" : "3D 720p, 60 fps",
-             !suggested || !m_screenModes.empty() ? ModeText(shown)
+             !match                  ? ModeText(m_chosenMode[i])
+             : !m_screenModes.empty() ? "Auto match"
              : m_lookForDisplay && !m_active ? "Looking for the display"
                                              : "Display not found",
              true,
@@ -2067,14 +2123,10 @@ int App::RenderSettingsUI() {
                    SaveSettings();
                  }
                };
-               const ScreenMode best = m_suggestedMode[i];
+               entry("Auto match", match, {});
                entry("Same as desktop", desktop, kDesktopMode);
                for (const ScreenMode &mode : m_screenModes)
-                 if (mode == best)
-                   entry(RealModeText(mode, OtherRate(mode)) + " (Recommended)", suggested, {});
-                 else
-                   entry(RealModeText(mode, OtherRate(mode)), !suggested && mode == m_chosenMode[i],
-                         mode);
+                 entry(RealModeText(mode, OtherRate(mode)), mode == m_chosenMode[i], mode);
              });
   }
   if (const UINT other = m_active && m_activeMode.milliHz != 0 ? OtherRate(m_activeMode) : 0) {
@@ -2307,7 +2359,9 @@ void App::RenderStatus() {
     title = (stereo ? "3D" : "2D") + ResolutionText();
     char text[96];
     char rate[32] = "measuring the frame rate";
-    if (const double fps = m_capture->MeasuredFps())
+    if (Matching())
+      snprintf(rate, sizeof(rate), "auto matching...");
+    else if (const double fps = m_capture->MeasuredFps())
       snprintf(rate, sizeof(rate), "%.3f fps", fps);
     snprintf(text, sizeof(text), "%s%s%s",
              layout == StereoLayout::FramePacking   ? "Frame packing, "
@@ -2434,15 +2488,14 @@ void App::RenderOverlay() {
   }
 
   ImDrawList *list = ImGui::GetForegroundDrawList();
-  if (CardAway()) {
-    const char *message = m_cardGone ? "Card disconnected, waiting" : "Waiting for the card";
+  if (const std::string message = OverlayMessage(); !message.empty()) {
     const float textSize = ImGui::GetFontSize() * 2.0f;
-    const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(textSize, FLT_MAX, 0.0f, message);
+    const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(textSize, FLT_MAX, 0.0f, message.c_str());
     const ImVec2 at((kOverlayWidth - extent.x) * 0.5f, (kOverlayHeight - extent.y) * 0.5f);
     list->AddRectFilled(ImVec2(at.x - 36.0f, at.y - 24.0f),
                         ImVec2(at.x + extent.x + 36.0f, at.y + extent.y + 24.0f),
                         IM_COL32(0, 0, 0, 190), 12.0f);
-    list->AddText(ImGui::GetFont(), textSize, at, IM_COL32_WHITE, message);
+    list->AddText(ImGui::GetFont(), textSize, at, IM_COL32_WHITE, message.c_str());
   }
   // Wide enough for every number, so that it changes only with the names in it.
   if (!noSignal || m_overlayChars == 0)

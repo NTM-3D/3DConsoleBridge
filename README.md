@@ -142,7 +142,7 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 - **Detects 3D by itself.** It follows the console between 2D and 3D, and recognises Frame Packing, Half Side-by-Side and Half Top-and-Bottom.
 - **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. You can change them while playing.
-- **Switches your display** to the best resolution and refresh rate for 1080p 3D and for 720p 3D, or to the ones you choose, and back afterwards.
+- **Switches your display** to the resolution and refresh rate that match what the console sends in 3D, or to the ones you choose, and back afterwards.
 - **Remembers your choices per display:** the output and both resolutions, so AR glasses and a TV can share one PC.
 - **Keeps the aspect ratio** on every display.
 - **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.

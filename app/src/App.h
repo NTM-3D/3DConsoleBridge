@@ -75,6 +75,10 @@ private:
   void CloseOutput();
   void RestartOutput();
   void StopWithMessage(const std::wstring &message);
+  void SuggestModes();
+  void MatchFrameRate();
+  bool Matching() const;
+  std::string OverlayMessage() const;
   void ApplyScreenMode();
   void SetScreenMode(const ScreenMode &mode);
   void ShowCover();
@@ -148,10 +152,14 @@ private:
   bool m_swapEyes = false;
   std::vector<ScreenMode> m_screenModes; // what m_screenModesDevice offers
   std::wstring m_screenModesDevice;
-  // For 1080p 3D and 720p 3D. All 0 = the suggested one, kDesktopMode = no change.
+  ScreenMode m_suggestedSize; // milliHz isn't used
+  ScreenMode m_desktopMode;   // what the display runs at by itself, milliHz 0 = not known
+  // For 1080p 3D and 720p 3D. All 0 = "Auto match", kDesktopMode = no change.
   ScreenMode m_chosenMode[2];
   ScreenMode m_suggestedMode[2];
   bool m_suggestedIsDesktop[2] = {}; // the display runs like that already
+  double m_matchFps[2] = {24000.0 / 1001, 60000.0 / 1001}; // what the console sends, so far
+  bool m_rateMatched = false;        // measured since the card was opened
   struct MeasuredMode {
     ScreenMode mode;
     UINT milliHz;
@@ -178,7 +186,6 @@ private:
   double m_lastAnalysisSec = 0.0;
 
   // Lines that are mixed with the blank band, above and below it
-  UINT m_edgeFirst[2] = {}; // the last line above it and the first below, as read
   int m_edgeSeen[2] = {-1, -1};
   int m_edgeTimes = 0; // how often in a row that was seen
   int m_edgeTrim[2] = {};

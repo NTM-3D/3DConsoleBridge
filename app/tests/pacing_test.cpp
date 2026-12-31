@@ -307,6 +307,52 @@ bool CheckSuggestions() {
   ok = check({60000}, 60000, 60000) && ok;
   ok = check({60000, 164975}, 164975, 60000) && ok;
   ok = SuggestMode({}, 3840, 2160, 24.0) == ScreenMode{} && ok;
+  // Consoles that send 60 and not 59.94
+  const auto whole = [](std::vector<unsigned> rates, double fps, unsigned want) {
+    std::vector<ScreenMode> modes;
+    for (unsigned rate : rates)
+      modes.push_back({3840, 2160, rate});
+    const unsigned got = SuggestMode(modes, 3840, 2160, fps).milliHz;
+    printf("%.3f Hz for %.3f fps %s\n", got / 1000.0, fps, got == want ? "ok" : "WRONG");
+    return got == want;
+  };
+  ok = whole({120000, 59940, 59997, 119880, 164975}, 60.0, 120000) && ok;
+  ok = whole({60000, 119880}, 60.0, 60000) && ok;
+  ok = whole({119880}, 60.0, 119880) && ok;
+  ok = whole({60000, 71928, 72000, 95904, 100000}, 24.0, 72000) && ok;
+  ok = whole({60000, 100000, 119880}, 50.0, 100000) && ok;
+
+  const auto standard = [](double fps, double want) {
+    const double got = StandardRate(fps);
+    const bool right = std::abs(got - want) < 1e-9;
+    printf("%.4f fps means %.4f %s\n", fps, got, right ? "ok" : "WRONG");
+    return right;
+  };
+  ok = standard(60.009, 60.0) && ok;
+  ok = standard(59.932, 60.0 / 1.001) && ok;
+  ok = standard(23.978, 24.0 / 1.001) && ok;
+  ok = standard(24.003, 24.0) && ok;
+  ok = standard(50.0, 50.0) && ok;
+  ok = standard(59.97, 0.0) && ok;
+  ok = standard(0.0, 0.0) && ok;
+
+  const auto card = [](std::vector<unsigned> ticks, double want) {
+    CardRate rate;
+    double got = 0.0;
+    for (const unsigned t : ticks)
+      got = rate.Update(t);
+    const bool right = std::abs(got - want) < 1e-9;
+    printf("Card says %.4f fps %s\n", got, right ? "ok" : "WRONG");
+    return right;
+  };
+  ok = card({400000, 400001}, 60.0) && ok;
+  ok = card({400400, 400388}, 60.0 / 1.001) && ok;
+  ok = card({1001000, 1001007}, 24.0 / 1.001) && ok;
+  ok = card({400000}, 0.0) && ok;                 // once isn't enough
+  ok = card({400000, 400400}, 0.0) && ok;         // still changing
+  ok = card({400000, 0, 400400}, 0.0) && ok;
+  ok = card({400000, 400400, 400400}, 60.0 / 1.001) && ok;
+  ok = card({400200, 400200}, 24e6 / 400200) && ok; // no video has it, but it is what comes
 
   const auto size = [](ScreenMode own, std::vector<ScreenMode> listed,
                        std::vector<ScreenMode> offered, unsigned across, unsigned down,

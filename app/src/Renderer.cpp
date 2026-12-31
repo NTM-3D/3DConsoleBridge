@@ -512,15 +512,16 @@ bool Renderer::FetchAnalysis(uint8_t *luma) {
   return true;
 }
 
-void Renderer::StartReadingLines(ID3D11Texture2D *input, UINT first, UINT count) {
+void Renderer::StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT> &firsts,
+                                 UINT count) {
   if (m_linesPending)
     return;
   D3D11_TEXTURE2D_DESC desc = {}, old = {};
   input->GetDesc(&desc);
-  if (first + count > desc.Height)
-    return;
-  const D3D11_BOX box = {0, first, 0, desc.Width, first + count, 1};
-  desc.Height = count;
+  for (const UINT first : firsts)
+    if (first + count > desc.Height)
+      return;
+  desc.Height = count * static_cast<UINT>(firsts.size());
   desc.Usage = D3D11_USAGE_STAGING;
   desc.BindFlags = 0;
   desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -529,7 +530,12 @@ void Renderer::StartReadingLines(ID3D11Texture2D *input, UINT first, UINT count)
   if ((old.Width != desc.Width || old.Height != desc.Height || old.Format != desc.Format) &&
       FAILED(m_device->CreateTexture2D(&desc, nullptr, m_linesStaging.ReleaseAndGetAddressOf())))
     return;
-  m_context->CopySubresourceRegion(m_linesStaging.Get(), 0, 0, 0, 0, input, 0, &box);
+  UINT to = 0;
+  for (const UINT first : firsts) {
+    const D3D11_BOX box = {0, first, 0, desc.Width, first + count, 1};
+    m_context->CopySubresourceRegion(m_linesStaging.Get(), 0, 0, to, 0, input, 0, &box);
+    to += count;
+  }
   m_linesPending = true;
 }
 

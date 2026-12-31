@@ -10,7 +10,7 @@ For the hardware, see the [main page](../README.md), and for the capture card's 
 - **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. They can be changed while playing.
 - **Works with today's cards,** which squeeze a frame-packed picture into 1920x1080, and accepts the full 1920x2205 and 1280x1470 (with up to three padding lines below, or 1920x2160 and 1280x1440 without the blank lines) from firmware that offers them. It cuts out the blank lines exactly.
 - **Keeps the picture's shape** on every display, with black borders where it doesn't fit.
-- **Switches the display** to the best resolution and refresh rate for 1080p 3D and for 720p 3D, or to those of your choice, and back afterwards.
+- **Switches the display** to the resolution and refresh rate that match what the console sends in 3D, or to those of your choice, and back afterwards.
 - **Even playback.** Every picture gets the same time on screen, however unevenly the frames arrive, and also when the display's refresh rate doesn't match.
 - **Plays the card's sound** on Windows' default speaker, in time with the picture.
 - **Records while you play** to MP4, video and sound of the capture card, in the 3D format of your choice, whatever the output is.
@@ -78,9 +78,9 @@ While the console sends nothing, such as when a game switches the mode, the over
 
 The debug log lists every uneven frame with its time and cause, see below.
 
-Consoles send films at 23.976 and games at 59.94 frames per second. The best refresh rate is an exact multiple: 23.976, 47.952, 71.928, 95.904 or 119.88 Hz for films, and 59.94 or 119.88 Hz for games. The program recommends the best one that the display offers in its full resolution, or in one of the same width that leaves no black bars, such as 3840x1080 instead of 3840x1200, and uses that until you pick another. If several fit, it is the highest. It lists the rates that the display itself reports, because Windows leaves out one of two close ones such as 71.928 and 72 Hz. Where the display turns out to run at another rate, the window says so and the list shows the real one.
+Auto match picks the refresh rate that fits what the console sends, such as 119.88 Hz for 59.94 frames per second and 120 Hz for 60. Same as desktop never switches the display, and you can also pick a fixed resolution and rate.
 
-At any other rate, some frames would have to stay for one refresh longer than others. Instead, the refresh in which one frame ends and the next begins shows a mix of both, so each gets exactly its time. This starts by itself about ten seconds after the picture appears, for films and games alike, when the measured rates don't match and there are at least two refreshes per frame. It adds up to one refresh of delay. **Advanced > Blend for even motion** turns it off.
+At any other rate, some frames would have to stay for one refresh longer than others. Instead, the refresh in which one frame ends and the next begins shows a mix of both, so each gets exactly its time. This starts by itself, for films and games alike, when the measured rates don't match and there are at least two refreshes per frame. It adds up to one refresh of delay. **Advanced > Blend for even motion** turns it off.
 
 To keep the delay short, no finished frame waits for the display, and each one is chosen halfway to the refresh that shows it. A PC that can't keep up with that does it earlier, and if refreshes are still missed, the program works one refresh ahead. With LeiaSR it always does. That adds one refresh of delay, which is included in **Latency**.
 

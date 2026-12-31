@@ -92,8 +92,9 @@ public:
   // then fetch it on a later frame.
   void StartAnalysis(ID3D11ShaderResourceView *input);
   bool FetchAnalysis(uint8_t *luma);
-  // The same for some whole lines of the picture, unscaled, four bytes per pixel.
-  void StartReadingLines(ID3D11Texture2D *input, UINT first, UINT count);
+  // The same for whole lines of the picture, unscaled, four bytes per pixel: `count` from each
+  // of `firsts` on.
+  void StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT> &firsts, UINT count);
   bool FetchLines(std::vector<uint8_t> &pixels, UINT &width);
 
   ID3D11Device *Device() const { return m_device.Get(); }

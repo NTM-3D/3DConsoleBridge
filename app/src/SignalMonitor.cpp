@@ -1,5 +1,6 @@
 #include "SignalMonitor.h"
 #include "Log.h"
+#include "ScreenMode.h"
 
 #include <initguid.h>
 #include <setupapi.h>
@@ -14,6 +15,7 @@ extern "C" {
 namespace {
 constexpr USHORT kVendorId = 0x345F;
 constexpr UINT kPollMs = 1000; // every question interrupts the card in its work
+constexpr UINT kRatePollMs = 200, kRateMs = 5000; // while it finds out the rate, and for how long
 constexpr BYTE kReportId = 1;
 constexpr BYTE kStatusOp = 0xA1;
 
@@ -100,6 +102,7 @@ void SignalMonitor::Stop() {
   CloseHandle(m_stopEvent);
   m_stopEvent = nullptr;
   m_size = 0;
+  m_fps = 0.0;
 }
 
 bool SignalMonitor::Get(UINT &width, UINT &height) const {
@@ -125,8 +128,10 @@ void SignalMonitor::Run() {
   if (h == INVALID_HANDLE_VALUE)
     return;
   int failures = 0;
+  CardRate rate;
   UINT pages = 0; // how many the firmware has, see page 4
   while (failures < 4) { // stock firmware never answers, so stop asking
+    UINT wait = kPollMs;
     uint32_t size = 0;
     bool keepsShape = false;
     m_asked = GetTickCount64();
@@ -135,6 +140,8 @@ void SignalMonitor::Run() {
         Log("Card reports input %ux%u%s", size >> 16, size & 0xFFFF,
             keepsShape ? ", borders on" : "");
         m_changed = GetTickCount64();
+        m_fps = 0.0;
+        rate = CardRate();
       }
       m_keepsShape = keepsShape;
       BYTE page[9];
@@ -142,16 +149,28 @@ void SignalMonitor::Run() {
         pages = ReadPage(h, 4, page) ? std::max<UINT>(page[4], 1) : 1;
       if (m_wantJumps.exchange(false) && pages > 19 && ReadPage(h, 19, page))
         Log("Card lost step with the console %u times so far (counts to 255)", page[3]);
+      if (m_fps == 0.0 && IsFramePackedSize(size >> 16, size & 0xFFFF) &&
+          GetTickCount64() - m_changed < kRateMs) {
+        // Page 1: how long a frame of the input takes, 0 = unknown.
+        if (ReadPage(h, 1, page))
+          m_fps = rate.Update(page[3] | page[4] << 8 | page[5] << 16 |
+                              static_cast<UINT>(page[6]) << 24);
+        if (m_fps == 0.0)
+          wait = kRatePollMs;
+        else
+          Log("Card reports %.3f fps", m_fps.load());
+      }
       m_size = size;
       m_answers = true;
       failures = 0;
     } else {
       ++failures;
     }
-    if (WaitForSingleObject(m_stopEvent, kPollMs) != WAIT_TIMEOUT)
+    if (WaitForSingleObject(m_stopEvent, wait) != WAIT_TIMEOUT)
       break;
   }
   m_answers = false;
   m_size = 0;
+  m_fps = 0.0;
   CloseHandle(h);
 }

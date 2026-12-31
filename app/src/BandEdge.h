@@ -32,3 +32,12 @@ inline int TouchedLines(const std::vector<BandLine> &lines, const std::array<flo
   }
   return -1;
 }
+
+// Some games have a black border of their own, which looks the same next to the band. But it is
+// at the outside of the other eye as well, where the band can't have touched anything.
+// -1 = can't tell.
+inline int MixedLines(int atBand, int atOutside) {
+  if (atBand < 0 || atOutside < 0)
+    return -1;
+  return atBand > atOutside + 1 || atOutside == 0 ? atBand : 0;
+}

@@ -278,6 +278,7 @@ Programs read the card's state over USB HID (report ID 1, command `0xA1` and a p
 | Page | Contents |
 |---|---|
 | 0 | Input state and the real size of the HDMI input. This is how 3DConsoleBridge knows that 3D has started. |
+| 1 | How long a frame of the HDMI input takes, in steps of 1 / 24 MHz |
 | 3 | The size and rate being sent: 21 = 1920x2206, 22 = 1280x1470 |
 | 18 | Size and position of the image within the frame, and whether it is 1:1 |
 | 19 | MS2130 only: counters for input and output frames, jumps and doubtful times |
@@ -446,6 +447,7 @@ The lines right next to the band can be mixed with its colour, because the card 
 again. **Measured:** 0 to 2 lines above the band and 0 to 3 below it, depending on the firmware build. The number isn't fixed in the program. Twice a second it
 reads eight lines on each side of the band and compares each with its neighbour. A mixed line lies between the band's colour
 and the next line. Lines that are found mixed three times in a row are covered with the next clean one.
+Black lines that a game draws at the edge of both eyes are recognised and stay.
 
 A first version decided this by the model of the card. That was dropped, because it would have been wrong for the next firmware.
 
@@ -480,9 +482,9 @@ reports the rate that was asked for, whatever the display does. So a thread wait
 these times best. It tolerates late and missing wake-ups, while simple counting would go wrong at the first one. The first
 result is there after about 5 seconds. **Measured:** 119.879 Hz where Windows says 119.880.
 
-#### The recommended mode
+#### Auto match
 
-For each kind of 3D, the program recommends a mode and uses it until another one is picked:
+For each kind of 3D, Auto match picks the display mode, unless "Same as desktop" or a fixed one is chosen:
 
 1. The size is the monitor's own from its EDID, or the current one if that is larger. For side-by-side output, a size of double width is preferred, as AR glasses have it.
    LeiaSR and DisplayXR only work in the display's current size.
@@ -491,6 +493,11 @@ For each kind of 3D, the program recommends a mode and uses it until another one
 2. Among the rates in that size, those that give every frame the same number of refreshes win. If there are several, the
    highest wins, because it shortens the delay.
 3. If none fits, the one with the smallest error as a share of time wins.
+
+What counts is the rate that the console really sends. The PS3 sends 59.94 frames per second in 720p 3D and the Xbox 360 exactly 60,
+so one needs 119.88 Hz and the other 120. The card times each frame of its input with its 24 MHz clock and reports the result on status page 1.
+**Measured** on an MS2130 with both consoles: the program had the rate about 0.2 seconds after it saw the input, before the first 3D frame, and the
+display switched once. If the card doesn't report a rate, the program times the frames itself, which takes about 7 to 9 seconds. The display waits for that.
 
 If the display already runs like that, nothing is switched. The desktop's mode comes back at the end. Both changes are
 temporary, so Windows undoes them even if the program crashes.
@@ -742,4 +749,4 @@ switched off on a PC that turns out to be too slow for it.
 - Recording with an Intel graphics card, and the two fallbacks through the main memory and on the processor, on a real PC
 - The new LeiaSR interface (SDK 1.39) on a real display
 - Column Interlaced and Checkerboard on a real display. Row Interlaced worked well on a passive 3D 4K TV.
-- The automatically recommended modes on both displays, except in a simulation
+- Auto match on the AR glasses, and with a card that doesn't report the rate, except in a simulation

@@ -45,6 +45,13 @@ inline ScreenMode SuggestSize(const ScreenMode &own, const std::vector<ScreenMod
   return best;
 }
 
+// Firmware may add up to three unused lines at the bottom, because Windows has
+// trouble with odd heights such as 2205.
+inline bool IsFramePackedSize(unsigned width, unsigned height) {
+  return (width == 1920 && height >= 2205 && height <= 2208) ||
+         (width == 1280 && height >= 1470 && height <= 1472);
+}
+
 // How far a display with this rate is off from video with `fps`, as a share of the time. 0
 // where every frame gets the same number of refreshes.
 inline double Unevenness(unsigned milliHz, double fps) {
@@ -52,6 +59,35 @@ inline double Unevenness(unsigned milliHz, double fps) {
   const double refreshes = std::abs(ratio - std::max(1.0, std::round(ratio))) * fps; // per second
   return refreshes < 0.02 ? 0.0 : refreshes / rate; // the rates are rounded
 }
+
+// The rate behind a measured one: a whole number of frames per second, or that / 1.001 as in
+// 59.94. 0 = it isn't close enough to either.
+inline double StandardRate(double fps) {
+  const double whole = std::round(fps);
+  for (const double rate : {whole, whole / 1.001})
+    if (rate > 0.0 && std::abs(fps / rate - 1.0) < 0.00025) // the two are 0.001 apart
+      return rate;
+  return 0.0;
+}
+
+// The rate of the console as the card reports it, by its own clock: the length of a frame in
+// steps of 1 / 24 MHz. Right after a change that can be wrong, so two in a row have to agree.
+class CardRate {
+public:
+  // 0 = not known yet.
+  double Update(unsigned ticks) {
+    const double fps = ticks ? 24e6 / ticks : 0.0;
+    const bool same = fps > 0.0 && std::abs(fps / m_last - 1.0) < 0.0001;
+    m_last = fps;
+    if (!same)
+      return 0.0;
+    const double standard = StandardRate(fps);
+    return standard != 0.0 ? standard : fps;
+  }
+
+private:
+  double m_last = 0.0;
+};
 
 // The best rate in this size: the fastest of those that are even with the video, otherwise
 // of those that come closest to that. All 0 if there is none.

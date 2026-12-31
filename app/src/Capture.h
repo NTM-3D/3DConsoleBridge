@@ -70,7 +70,11 @@ public:
   double FrameInterval(); // of the source, measured, in seconds
   bool RateKnown();       // whether that was measured for long enough to rely on
   double LastArrival() const { return m_lastArrivalSec; }
-  double MeasuredFps();   // frames that really arrived, over the last seconds, 0 = not known yet
+  double MeasuredFps();
+  // What the console sends, also when frames were lost. 0 = not measured for `seconds` yet.
+  double SourceFps(double seconds);   // frames that really arrived, over the last seconds, 0 = not known yet
+  // What was found out about that, which counts instead of the measurement from then on.
+  void SetSourceFps(double fps);
   bool NoSignal();        // no frames, or only the few that cards send without a console
   void SetInputGone(bool gone) { m_inputGone = gone; } // what the card itself says
 
@@ -133,5 +137,6 @@ private:
   double m_qpcFrequency = 1.0;
   std::atomic<double> m_lastArrivalSec{0.0};
   double m_openedSec = 0.0;
+  double m_sourceFps = 0.0; // see SetSourceFps, 0 = not known
   double m_firstSec = 0.0; // when the first frame came, or the signal came back
 };

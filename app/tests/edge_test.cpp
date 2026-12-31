@@ -37,6 +37,15 @@ int main() {
   ok = Check("one band, one mixed", {1.0f, 0.5f}, 1, 2) && ok;
   ok = Check("three mixed", {0.9f, 0.6f, 0.2f}, 1, 3) && ok;
   ok = Check("same colour as the band", {}, 0, -1) && ok;
+  // {lines at the band, lines at the outside of the other eye, expected}
+  constexpr int kMixed[][3] = {{0, 0, 0}, {2, 0, 2}, {4, 4, 0}, {4, 3, 0}, {3, 4, 0},
+                               {5, 1, 5}, {1, 0, 1}, {4, -1, -1}, {-1, 0, -1}};
+  for (const auto &m : kMixed) {
+    const int found = MixedLines(m[0], m[1]);
+    printf("%s %d at the band, %d outside: %d mixed, expected %d\n",
+           found == m[2] ? "ok    " : "FAILED", m[0], m[1], found, m[2]);
+    ok = ok && found == m[2];
+  }
   printf(ok ? "edge_test passed\n" : "edge_test FAILED\n");
   return ok ? 0 : 1;
 }

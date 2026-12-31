@@ -23,6 +23,8 @@ public:
   bool GetSettled(UINT &width, UINT &height) const {
     return Get(width, height) && GetTickCount64() - m_changed > 2500;
   }
+  // Frames per second of a 3D input by the card's own clock, 0 = not known.
+  double Fps() const { return m_fps; }
   // Whether the card answers, so that Get() is false only without a signal.
   bool Answers() const { return m_answers; }
   // Whether the card keeps the shape of the input and adds black borders when it
@@ -40,6 +42,7 @@ private:
   std::wstring m_captureLink;
   HANDLE m_stopEvent = nullptr;
   std::atomic<uint32_t> m_size{0}; // width << 16 | height
+  std::atomic<double> m_fps{0.0};
   std::atomic<UINT64> m_changed{0}; // when the size changed
   std::atomic<bool> m_answers{false};
   std::atomic<bool> m_keepsShape{false};
