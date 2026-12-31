@@ -122,7 +122,8 @@ The changes in short:
 | 1920x2206 at 23.976 fps | 203 MB/s |
 | 1280x1470 at 59.94 fps | 226 MB/s |
 
-This fits USB 3.0 but is far too much for USB 2.0, which is why the 3D sizes are missing there.
+This fits USB 3.0 but is far too much for USB 2.0, which is why the 3D sizes are missing there. The program asks Windows' USB hub for the speed
+that the card really runs at, and says so in its window if that is USB 2.0.
 
 ### Built-in EDID
 
@@ -749,4 +750,5 @@ switched off on a PC that turns out to be too slow for it.
 - Recording with an Intel graphics card, and the two fallbacks through the main memory and on the processor, on a real PC
 - The new LeiaSR interface (SDK 1.39) on a real display
 - Column Interlaced and Checkerboard on a real display. Row Interlaced worked well on a passive 3D 4K TV.
+- The USB 2.0 warning, except in a simulation
 - Auto match on the AR glasses, and with a card that doesn't report the rate, except in a simulation

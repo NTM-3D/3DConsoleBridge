@@ -2,6 +2,7 @@
 #include "BandEdge.h"
 #include "Edid.h"
 #include "Log.h"
+#include "UsbSpeed.h"
 #include "imgui.h"
 #include "resource.h"
 
@@ -430,6 +431,7 @@ constexpr ImU32 kCard = IM_COL32(24, 28, 37, 255);
 constexpr ImU32 kOutline = IM_COL32(38, 44, 58, 255);
 constexpr ImU32 kAccent = IM_COL32(64, 132, 255, 255);
 constexpr ImU32 kAccentHover = IM_COL32(92, 151, 255, 255);
+constexpr ImU32 kWarning = IM_COL32(240, 178, 76, 255);
 constexpr ImU32 kStop = IM_COL32(214, 69, 80, 255);
 constexpr ImU32 kStopHover = IM_COL32(230, 92, 102, 255);
 } // namespace
@@ -676,8 +678,12 @@ void App::RefreshDeviceList() {
     m_deviceIdx = it == m_devices.end() ? -1 : static_cast<int>(it - m_devices.begin());
     return m_deviceIdx >= 0;
   };
-  if (find([&](const auto &d) { return d.symbolicLink == picked; }))
+  if (find([&](const auto &d) { return d.symbolicLink == picked; })) {
+    // Replugged, it can offer other formats than before.
+    if (UsbGeneration(picked) != m_usb || m_formats.empty())
+      RefreshFormatList();
     return;
+  }
   const std::wstring saved = ReadText(L"CaptureDevice");
   if (!find([&](const auto &d) { return d.name == saved; }))
     find(IsCaptureCard);
@@ -687,10 +693,13 @@ void App::RefreshDeviceList() {
 void App::RefreshFormatList() {
   m_formats.clear();
   m_formatIdx = -1;
+  m_usb = 0;
   if (m_deviceIdx < 0)
     return;
   m_formats = m_capture->GetSupportedFormats(m_devices[m_deviceIdx].symbolicLink);
-  Log("Device: %s", ToUtf8(m_devices[m_deviceIdx].name).c_str());
+  m_usb = UsbGeneration(m_devices[m_deviceIdx].symbolicLink);
+  Log("Device: %s, USB speed: %s", ToUtf8(m_devices[m_deviceIdx].name).c_str(),
+      m_usb == 0 ? "not known" : m_usb == 2 ? "USB 2.0" : "USB 3");
   for (const CaptureFormat &f : m_formats)
     Log("  format %lu: %s", static_cast<unsigned long>(f.nativeIndex), f.name.c_str());
   // Largest first, then fastest, then uncompressed before MJPG.
@@ -1073,9 +1082,17 @@ void App::RecoverStream() {
   if (m_retrySec != 0.0) {
     if (now < m_retrySec)
       return;
+    // Back in another port it can have other formats.
+    const int usb = m_troubleSec != 0.0 ? UsbGeneration(m_devices[m_deviceIdx].symbolicLink) : 0;
+    const bool otherSpeed = usb != 0 && usb != m_usb;
+    if (otherSpeed) {
+      m_unusable.clear();
+      RefreshFormatList();
+    }
     // While the card can't say what the console sends, that is probably the same as before.
     const CaptureFormat *format =
-        m_troubleSec != 0.0 && m_frame && !m_signal.Answers() ? &m_openFormat : WantedFormat();
+        m_troubleSec != 0.0 && m_frame && !m_signal.Answers() && !otherSpeed ? &m_openFormat
+                                                                            : WantedFormat();
     if (format && OpenStream(*format)) {
       if (m_troubleSec != 0.0 && !m_signal.Answers()) { // it stopped asking a card that was away
         m_signal.Stop();
@@ -1666,6 +1683,10 @@ int App::Run() {
       WaitMessage();
       continue;
     }
+    if (m_devicesChangedSec != 0.0 && now - m_devicesChangedSec > 1.0 && !m_active) {
+      m_devicesChangedSec = 0.0;
+      RefreshDeviceList();
+    }
     // Such as glasses that change to their 3D mode. Windows needs a moment to settle.
     if (m_displaysChangedSec != 0.0 && now - m_displaysChangedSec > 0.5 && !m_active) {
       m_displaysChangedSec = 0.0;
@@ -2047,6 +2068,15 @@ int App::RenderSettingsUI() {
              if (m_devices.empty())
                ImGui::TextDisabled("Nothing is plugged in");
            });
+  if (m_usb == 2) {
+    ImGui::SetCursorPosX(rowLeft);
+    ImGui::PushTextWrapPos(rowRight);
+    ImGui::PushStyleColor(ImGuiCol_Text, kWarning);
+    ImGui::TextUnformatted("This card runs at USB 2.0 speed, too slow for 3D in full resolution.");
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4.0f));
+  }
   comboRow("Output", OutputModeName(m_outputMode), true, [&] {
     if (ImGui::IsWindowAppearing()) {
       m_leiaInstalled = LeiaWeaver::RuntimeInstalled();
@@ -2372,7 +2402,7 @@ void App::RenderStatus() {
   std::string title, detail;
   if (!m_active) {
     title = m_deviceIdx < 0 ? "No capture card" : "Ready";
-    detail = m_deviceIdx < 0 ? "Plug it in, then open the list below" : "2D and 3D switch by themselves";
+    detail = m_deviceIdx < 0 ? "Plug it in" : "2D and 3D switch by themselves";
   } else if (WaitingForCard()) {
     title = "Waiting for the card";
     detail = m_cardGone            ? "It is disconnected"
@@ -2614,6 +2644,10 @@ LRESULT CALLBACK App::SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM
       g_app->m_settingsHeight = 0; // sizes the window again
     }
     return 0;
+  case WM_DEVICECHANGE:
+    if (g_app)
+      g_app->m_devicesChangedSec = NowSec();
+    break;
   case WM_CLOSE:
     if (g_app)
       g_app->m_running = false;

@@ -33,6 +33,7 @@ add_executable(3DConsoleBridge WIN32
   src/SignalMonitor.cpp
   src/Sound.cpp
   src/StereoDetector.cpp
+  src/UsbSpeed.cpp
   src/VBlankTimer.cpp
   src/VideoEncoder.cpp
   src/app.rc

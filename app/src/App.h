@@ -138,6 +138,8 @@ private:
   // Choices in the settings window
   std::vector<CaptureDeviceInfo> m_devices;
   std::vector<CaptureFormat> m_formats;
+  int m_usb = 0;                   // which USB the card runs at, see UsbGeneration
+  double m_devicesChangedSec = 0.0; // something was plugged in or out
   std::vector<DisplayInfo> m_displays;
   int m_deviceIdx = -1; // -1 = no capture card found
   int m_formatIdx = -1; // -1 = automatic
