@@ -10,7 +10,7 @@ For the hardware, see the [main page](../README.md), and for the capture card's 
 - **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. They can be changed while playing.
 - **Works with today's cards,** which squeeze a frame-packed picture into 1920x1080, and accepts the full 1920x2205 and 1280x1470 (with up to three padding lines below, or 1920x2160 and 1280x1440 without the blank lines) from firmware that offers them. It cuts out the blank lines exactly.
 - **Keeps the picture's shape** on every display, with black borders where it doesn't fit.
-- **Switches the display** to the resolution and refresh rate that match what the console sends, or to those of your choice, and back afterwards.
+- **Switches the display** to the resolution and refresh rate that match what the console sends, in 2D and 3D, or to those of your choice, and back afterwards.
 - **Even playback.** Every picture gets the same time on screen, however unevenly the frames arrive, and also when the display's refresh rate doesn't match.
 - **Plays the card's sound** on Windows' default speaker, in time with the picture.
 - **Records while you play** to MP4, video and sound of the capture card, in the 3D format of your choice, whatever the output is.
@@ -20,6 +20,7 @@ For the hardware, see the [main page](../README.md), and for the capture card's 
 
 - Windows 10 version 1809 or later. The N editions also need the Media Feature Pack from Windows' optional features. Nothing else has to be installed.
 - A DirectX 11 GPU
+- The capture card on a USB 3.0 port. If the window says "This card runs at USB 2.0 speed, too slow for 3D in full resolution.", try another port and cable.
 - For LeiaSR output: a LeiaSR display and its [runtime](https://github.com/LeiaInc/LeiaSR-Runtime/releases). The program uses the interface of SDK 1.39 when the runtime has it, and the older one otherwise.
 - For DisplayXR output: the [DisplayXR](https://github.com/DisplayXR/displayxr-runtime/releases) runtime. It doesn't have to be the active OpenXR runtime, so a VR headset can stay set up next to it.
 
@@ -78,7 +79,7 @@ While the console sends nothing, such as when a game switches the mode, the over
 
 The debug log lists every uneven frame with its time and cause, see below.
 
-Auto match picks the refresh rate that fits what the console sends, such as 119.88 Hz for 59.94 frames per second and 120 Hz for 60. Same as desktop never switches the display, and you can also pick a fixed resolution and rate.
+Auto match picks the refresh rate that fits what the console sends, such as 119.88 Hz for 59.94 frames per second and 120 Hz for 60. With our firmware, the card reports the exact rate. Otherwise the program times the frames first, which takes about 7 to 9 seconds, and shows "Auto matching..." meanwhile. Same as desktop never switches the display, and you can also pick a fixed resolution and rate.
 
 At any other rate, some frames would have to stay for one refresh longer than others. Instead, the refresh in which one frame ends and the next begins shows a mix of both, so each gets exactly its time. This starts by itself, for films and games alike, when the measured rates don't match and there are at least two refreshes per frame. It adds up to one refresh of delay. **Advanced > Blend for even motion** turns it off.
 
@@ -106,11 +107,11 @@ If nothing can be saved in the folder, the window says so. Move the program to o
 
 HDMI frame packing puts a blank band between the eyes: 45 lines of 2205, or 30 of 1470. That is 1/49 of the height either way, and stays 1/49 when the card scales the picture. Ten times a second the program looks for that band and checks that the pictures above and below it are the same scene, shifted sideways. Side-by-Side and Top-and-Bottom have no band, so there the halves have to match much better than the picture matches itself at a wrong position. A black or nearly empty screen changes nothing.
 
-With [open-ms213x](https://github.com/columna1/open-ms213x) firmware the program also asks the card what the console is sending, and switches the capture resolution to match.
+With [open-ms213x](https://github.com/columna1/open-ms213x) firmware the program also asks the card what the console is sending, and switches the capture resolution and the display to match.
 
 ### Lines next to the blank band
 
-The program cuts the 45 (1080p) or 30 (720p) blank lines exactly. Some cards scale the picture a little, which mixes the band into the lines next to it. The program looks for such lines in the picture itself, twice a second, and covers them with the next clean one. **Advanced > Edge at the band** overrides this.
+The program cuts the 45 (1080p) or 30 (720p) blank lines exactly. Some cards scale the picture a little, which mixes the band into the lines next to it. The program looks for such lines in the picture itself, twice a second, and covers them with the next clean one. Black lines that a game draws around both eyes are left as they are. **Advanced > Edge at the band** overrides this.
 
 ## Building
 

@@ -52,7 +52,7 @@ It works without modifying the console, and you can still record or stream with 
 | | Before | Now |
 |---|---|---|
 | **1080p 3D from the card** | Squeezed into 1920x1080 | 1920x2206, at the console's own 23.976 fps |
-| **720p 3D from the card** | Squeezed into the normal capture sizes | 1280x1470, at the console's own 59.94 fps |
+| **720p 3D from the card** | Squeezed into the normal capture sizes | 1280x1470, at the console's own 59.94 or 60 fps |
 | **Firmware** | Original firmware with a changed EDID | Custom firmware based on open-ms213x, with the 3D EDID built in |
 | **Programs** | ShaderGlass, or separate SR and AR programs | One program for all displays |
 | **Switching between 2D and 3D** | By hand, with a key | Automatic |
@@ -65,7 +65,7 @@ It works without modifying the console, and you can still record or stream with 
 
 - A PS3, PS4, Xbox 360 or other console with 3D games.
 - An [HDMI splitter](#hardware-examples) between the console and the capture card, needed with both cards for a PS3 and every other source that sends HDCP. See [Hardware connection](#hardware-connection).
-- A USB 3.0 capture card with a MacroSilicon **MS2130** or **MS2130S** chip, on a USB 3.0 port. The full 3D sizes don't fit through USB 2.0.
+- A USB 3.0 capture card with a MacroSilicon **MS2130** or **MS2130S** chip, on a USB 3.0 port. The full 3D sizes don't fit through USB 2.0, and the program warns you if the card runs at that speed.
 - A PC with Windows 10 version 1809 or later and a DirectX 11 graphics card.
 - A display:
   - a glasses-free display with [LeiaSR](https://github.com/LeiaInc/LeiaSR-Runtime/releases) or [DisplayXR](https://github.com/DisplayXR/displayxr-runtime/releases),
@@ -142,7 +142,7 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 - **Detects 3D by itself.** It follows the console between 2D and 3D, and recognises Frame Packing, Half Side-by-Side and Half Top-and-Bottom.
 - **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. You can change them while playing.
-- **Switches your display** to the resolution and refresh rate that match what the console sends, or to the ones you choose, and back afterwards.
+- **Switches your display** to the resolution and refresh rate that match what the console sends, in 2D and 3D, or to the ones you choose, and back afterwards.
 - **Remembers your choices per display:** the output and the resolutions, so AR glasses and a TV can share one PC.
 - **Keeps the aspect ratio** on every display.
 - **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.

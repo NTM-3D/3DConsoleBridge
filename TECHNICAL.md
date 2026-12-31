@@ -67,13 +67,13 @@ between them:
 | 3D mode | Left eye | Band | Right eye | Lines in total | Whole HDMI frame, with blanking |
 |---|---|---|---|---|---|
 | 1080p, 23.976 Hz | 1080 | 45 | 1080 | 2205 | 2750 x 2250 |
-| 720p, 59.94 Hz | 720 | 30 | 720 | 1470 | 1650 x 1500 |
+| 720p, 59.94 or 60 Hz | 720 | 30 | 720 | 1470 | 1650 x 1500 |
 
 A capture card with its original firmware offers no such sizes to the PC. A changed EDID makes the console send 3D, but the
 card then scales the tall frame down to a normal size such as 1920x1080 and most of the detail is gone. The goals were:
 
 - deliver every eye at its full size, in uncompressed YUY2,
-- keep the source's own rate, 23.976 or 59.94 Hz,
+- keep the source's own rate, such as 23.976, 59.94 or 60 Hz,
 - lose no frames,
 - keep all normal sizes, so that OBS and other programs work as before.
 
@@ -115,15 +115,14 @@ The changes in short:
 - steadier output timing for frame packing on both chips,
 - status pages that tell the PC what the card is really doing.
 
-"24" and "60" are only the names of the modes. The output follows the source, so the PC gets 23.976 or 59.94 fps.
+"24" and "60" are only the names of the modes. The output follows the source, so the PC gets 23.976 fps, for example, and 59.94 from a PS3 or 60 from an Xbox 360.
 
 | Size | Data rate (calculated) |
 |---|---|
 | 1920x2206 at 23.976 fps | 203 MB/s |
 | 1280x1470 at 59.94 fps | 226 MB/s |
 
-This fits USB 3.0 but is far too much for USB 2.0, which is why the 3D sizes are missing there. The program asks Windows' USB hub for the speed
-that the card really runs at, and says so in its window if that is USB 2.0.
+This fits USB 3.0 but is far too much for USB 2.0, which is why the 3D sizes are missing there. 3DConsoleBridge warns about that, see [USB speed](#usb-speed).
 
 ### Built-in EDID
 
@@ -284,7 +283,7 @@ Programs read the card's state over USB HID (report ID 1, command `0xA1` and a p
 | 18 | Size and position of the image within the frame, and whether it is 1:1 |
 | 19 | MS2130 only: counters for input and output frames, jumps and doubtful times |
 
-On the MS2130, a read takes time away from the timing control, so a program should not ask more than about once a second.
+On the MS2130, a read takes time away from the timing control, so a program should not ask more than about once a second for long.
 
 ### Flashing and rescue
 
@@ -381,6 +380,13 @@ These sizes are used:
 With other firmware these 3D sizes don't exist. The card then squeezes the tall frame into 1920x1080, and the program takes it from
 there. If a 3D size gives no picture after two tries, it also goes back to 1920x1080.
 
+#### USB speed
+
+A USB 3.0 card in a USB 2.0 port, or on a bad cable, still works, but without the 3D sizes. So the program finds the USB port that the card is
+plugged into, checks that the vendor and product there are the card's, and asks the hub whether that connection runs at USB 3 speed. If it doesn't, the window says so.
+If any of these steps fails, the speed counts as unknown and there is no warning. The speed is also in the debug log. If the card comes back at another speed, its list of
+formats is read again.
+
 #### Windows' own frame rate conversion
 
 This was the most important find. The video processor that Windows puts in to make RGB frames also converts the frame rate
@@ -412,14 +418,14 @@ the signal counts as back, and everything is measured anew.
 
 **Measured:** the first moments after a start are uneven, too, and gave wrong values. In one start, 24.085 fps was measured for a 23.976 film, which
 switched blending on for half a minute. After a start, a new mode or a lost signal, nothing is therefore shown, counted or decided for 3 seconds, and
-a rate that isn't a usual video rate is only believed after 25 seconds.
+a measured rate that isn't a usual video rate is only believed after 25 seconds. If the card reports the rate itself, that one counts from the start.
 
 ### Finding out what the console sends
 
 There are two sources, and the program uses both.
 
 **The card.** With the [firmware](#firmware) described above, the card reports the size of its HDMI input over a USB HID channel. This is certain
-knowledge: 1920x2205 and 1280x1470 can only be frame packing. The program asks once per second. It used to ask eight times
+knowledge: 1920x2205 and 1280x1470 can only be frame packing. The program asks once per second, and five times per second for the short time until it knows the frame rate. It used to ask eight times
 per second. That was reduced to keep the USB cable free for video, but it was not proven to have caused lost frames.
 
 **Measured:** for up to about two seconds after a change, the card reports sizes that don't exist, such as 2880x1080 or 1920x720. A size is
@@ -448,9 +454,12 @@ The lines right next to the band can be mixed with its colour, because the card 
 again. **Measured:** 0 to 2 lines above the band and 0 to 3 below it, depending on the firmware build. The number isn't fixed in the program. Twice a second it
 reads eight lines on each side of the band and compares each with its neighbour. A mixed line lies between the band's colour
 and the next line. Lines that are found mixed three times in a row are covered with the next clean one.
-Black lines that a game draws at the edge of both eyes are recognised and stay.
 
 A first version decided this by the model of the card. That was dropped, because it would have been wrong for the next firmware.
+
+Some Xbox 360 games draw a black border of their own around both eyes. Next to the band it looks just like mixed lines, and an earlier version covered it there, in
+one eye only. **Measured** in one game: about 3 lines at the top and bottom of each eye. Now each edge at the band is compared with the outer edge of the other
+eye, which the band can't have touched. If the black lines are there too, they belong to the game and stay.
 
 ### Refresh rates
 
@@ -498,7 +507,7 @@ For 2D, 1080p 3D and 720p 3D, Auto match picks the display mode, unless "Same as
 What counts is the rate that the console really sends. The PS3 sends 59.94 frames per second in 720p 3D and the Xbox 360 exactly 60,
 so one needs 119.88 Hz and the other 120. The card times each frame of its input with its 24 MHz clock and reports the result on status page 1.
 **Measured** on an MS2130 with both consoles: the program had the rate about 0.2 seconds after it saw the input, before the first 3D frame. The
-PS3 went through 1080p 2D, 720p 3D and 1080p 3D at 119.88 Hz without a switch in between, and after moving the cable to the Xbox 360 the display switched once, to 120 Hz. If the card doesn't report a rate, the program times the frames itself, which takes about 7 to 9 seconds. The display waits for that.
+PS3 went through 1080p 2D, 720p 3D and 1080p 3D at 119.88 Hz without a switch in between, and after moving the cable to the Xbox 360 the display switched once, to 120 Hz. If the card doesn't report a rate, the program times the frames itself, which takes about 7 to 9 seconds. The display waits for that, and the output shows "Auto matching...".
 
 If the display already runs like that, nothing is switched. The desktop's mode comes back at the end. Both changes are
 temporary, so Windows undoes them even if the program crashes.
@@ -517,7 +526,7 @@ of refreshes decides. If frames keep coming late, the program allows for a littl
 Two things had to be learned here:
 
 - One frame that comes very late must not move the clock. It would shift all frames after it. Only ten in a row do.
-- The rate has to come from a straight line through 30 seconds of arrivals. Shorter averages wander and cause
+- Where the card doesn't report the rate, it has to come from a straight line through 30 seconds of arrivals. Shorter averages wander and cause
   the very corrections they should prevent.
 
 #### Where the rates don't fit
@@ -579,7 +588,7 @@ If refreshes are still missed, the log says how long the processor, LeiaSR and t
 
 ### DisplayXR
 
-DisplayXR is a runtime for the OpenXR standard. The program hands it both views and it does the weaving and the timing. It has to be set as the active OpenXR runtime.
+DisplayXR is a runtime for the OpenXR standard. The program hands it both views and it does the weaving and the timing.
 
 LeiaSR and DisplayXR drive the same kind of display, but they are two separate outputs. Neither takes over silently
 when the other one is missing. Otherwise nobody could tell which one is really being used, or compare them.
@@ -685,7 +694,7 @@ It also took the failure for a problem with the 3D format and switched to 1920x1
 Now three cases are told apart:
 
 - *The card is gone:* the last frame stays, the picture says "Card disconnected, waiting", and the program tries again for as long as it takes, in the same
-  format as before. Once the card is back, sound and the questions about the input start again, too.
+  format as before, unless it comes back at another USB speed. Once the card is back, sound and the questions about the input start again, too.
 - *The card is there, but can't be opened:* most likely another program has it. After 30 seconds the program stops with the error.
 - *The card is open, but silent:* that is normal without a console, so it is never an error.
 
@@ -750,5 +759,4 @@ switched off on a PC that turns out to be too slow for it.
 - Recording with an Intel graphics card, and the two fallbacks through the main memory and on the processor, on a real PC
 - The new LeiaSR interface (SDK 1.39) on a real display
 - Column Interlaced and Checkerboard on a real display. Row Interlaced worked well on a passive 3D 4K TV.
-- The USB 2.0 warning, except in a simulation
 - Auto match on the AR glasses, and with a card that doesn't report the rate, except in a simulation
