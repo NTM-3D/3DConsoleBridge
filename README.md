@@ -6,8 +6,8 @@ It works without modifying the console, and you can still record or stream with 
 
 ## Download
 
-- [Latest program for Windows](https://github.com/NTM-3D/3DConsoleBridge/releases/latest)
-- [Latest firmware for the capture card](https://github.com/NTM-3D/3DConsoleBridge/releases?q=%223DConsoleBridge+firmware%22&expanded=true) (the newest is at the top). Read the warning below before you flash it.
+- Program for Windows: [3DConsoleBridge v1.1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.1)
+- Firmware for the capture card: [3DConsoleBridge firmware v1.0](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.0). Read the warning below before you flash it.
 
 > [!CAUTION]
 > **Flashing firmware is risky and can permanently break (brick) your capture card.** It may also void the warranty.
