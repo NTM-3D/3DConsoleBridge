@@ -6,8 +6,8 @@ It works without modifying the console, and you can still record or stream with 
 
 ## Download
 
-- Program for Windows: [3DConsoleBridge v1.1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.1)
-- Firmware for the capture card: [3DConsoleBridge firmware v1.0](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.0). Read the warning below before you flash it.
+- Program for Windows: [3DConsoleBridge v1.1.2](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.2)
+- Firmware for the capture card: [3DConsoleBridge firmware v1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1). Read the warning below before you flash it.
 
 > [!CAUTION]
 > **Flashing firmware is risky and can permanently break (brick) your capture card.** It may also void the warranty.
@@ -109,24 +109,24 @@ Another card can't use this firmware, but 3DConsoleBridge also accepts 3D that a
 > **⚠️ Warning:** Flashing can brick your card, and you do it at your own risk, without any warranty or liability from me. Read the [full warning](#3dconsolebridge) at the top first. Keep the backup that the tool makes, and use only the file for your exact chip.
 
 > [!IMPORTANT]
-> **After the first flash, unplug the card from the PC and plug it back in.** Until you do, it keeps running the old firmware, without the new 3D sizes. Wait for `Verified: the flash matches the image` before you unplug it.
+> **After the first flash, unplug the card from the PC and plug it back in.** Until you do, it keeps running the old firmware, without the new 3D sizes. Wait for the line that starts with `Done.` before you unplug it.
 
-The same tool flashes both cards. It finds the card, refuses a file made for the other one, saves the original firmware, writes the new one and checks it.
+The same tool flashes both cards. It finds the card, refuses a file made for the other one, saves a backup of the firmware on it, writes the new one and checks it.
 
-1. Download the firmware from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and unzip it.
+1. Download [firmware v1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1) and unzip it.
 2. Connect only the card you want to flash, and close every program that uses it.
 3. Open PowerShell in the folder and run the line for your card:
 
    ```powershell
-   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.0.bin       # MS2130
-   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.0.bin      # MS2130S
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.1.bin       # MS2130
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.1.bin      # MS2130S
    ```
 
-4. Wait for `Verified: the flash matches the image`. The first time, this takes about three minutes. Don't unplug the card before that.
-5. **Unplug the card from the PC and plug it back in.** This starts the new firmware. The tool asks for it with `Unplug and replug the card to start it`. You can only skip this if it says `The card restarted and runs the new firmware`, which can happen when you update a card that already has this firmware.
-6. **MS2130S:** leave it plugged into the running PC for at least 5 seconds now, and every time you plug it in. Otherwise it has to be flashed again.
+4. Wait for the last line, which starts with `Done.` With the backup, this takes two to three minutes. Don't unplug the card before that.
+5. **If the tool asks for it, unplug the card from the PC and plug it back in.** Until you do, it keeps running the old firmware, without the new 3D sizes. If the last line is `Done. The card is running the new firmware.`, you don't need to.
+6. **MS2130S:** if you had to replug it, leave it plugged into the running PC for at least 5 seconds the first time. If it is unplugged sooner, it only starts in recovery mode and has to be flashed again. After that first start, you can unplug it at any time.
 
-Keep the file `backup-....bin` that the tool saves in the folder. It is your card's original firmware and the way back to it. See [firmware/README.md](firmware/README.md#if-something-goes-wrong) if something goes wrong.
+Every flash saves the firmware that is on the card as `backup-....bin` in the folder. Keep the one from your first flash: it is your card's original firmware and the way back to it. See [firmware/README.md](firmware/README.md#if-something-goes-wrong) if something goes wrong.
 
 ### Capture sizes for 3D
 
@@ -141,7 +141,7 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 ## Use 3DConsoleBridge
 
-1. Download the program from [Releases](https://github.com/NTM-3D/3DConsoleBridge/releases) and start `3DConsoleBridge.exe`. It picks the capture card by itself.
+1. Download [3DConsoleBridge v1.1.2](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.2), unzip it and start `3DConsoleBridge.exe`. It picks the capture card by itself.
 2. Pick the output mode and the display.
 3. Press **Start**.
 

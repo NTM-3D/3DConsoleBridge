@@ -196,6 +196,8 @@ private:
   int m_edgeSeen[2] = {-1, -1};
   int m_edgeTimes = 0; // how often in a row that was seen
   int m_edgeTrim[2] = {};
+  int m_firstLook = 0; // at the band since the card was opened: 2 = to do, 1 = being read, 0 = done
+  double m_firstLookEndSec = 0.0; // until when a band without colour is looked at again
   double m_lastEdgeSec = 0.0;
 
   // Running state

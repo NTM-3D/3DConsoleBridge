@@ -104,6 +104,7 @@ void SignalMonitor::Stop() {
   m_stopEvent = nullptr;
   m_size = 0;
   m_fps = 0.0;
+  m_stretches = false;
 }
 
 bool SignalMonitor::Get(UINT &width, UINT &height) const {
@@ -131,6 +132,7 @@ void SignalMonitor::Run() {
   int failures = 0;
   CardRate rate;
   UINT64 rateFrom = 0, rateRead = 0; // when it began to ask for the rate, and asked last
+  bool layoutKnown = false; // see page 18
   UINT pages = 0; // how many the firmware has, see page 4
   while (failures < 4) { // stock firmware never answers, so stop asking
     UINT wait = kPollMs;
@@ -167,6 +169,19 @@ void SignalMonitor::Run() {
             rateFrom = now;
         } else if (m_fps != before) {
           Log("Card reports %.3f fps", m_fps.load());
+        }
+      }
+      // Page 18: size and place of the picture in what the card sends now, and in bit 1 of the
+      // last byte whether each of its lines is one of the input.
+      if (!layoutKnown && pages > 18 && size >> 16 == 1920 && IsFramePackedSize(1920, size & 0xFFFF) &&
+          now - m_changed < kRateMs) {
+        if (ReadPage(h, 18, page) && (page[3] | page[4] << 8) == static_cast<int>(size >> 16) &&
+            (page[5] | page[6] << 8) == static_cast<int>(size & 0xFFFF)) {
+          layoutKnown = true;
+          m_stretches = (page[7] & 2) == 0;
+          Log("Card stores 1080p 3D %s", m_stretches ? "in fewer lines" : "line by line");
+        } else {
+          wait = kRatePollMs;
         }
       }
       m_size = size;

@@ -37,6 +37,7 @@ struct RenderSettings {
   OutputMode output = OutputMode::SideBySide;
   bool swapEyes = false;
   float trimAbove = 0.0f, trimBelow = 0.0f; // lines to hide next to the frame-packing band
+  float lowerShift = 0.0f; // lines that the card has moved the lower eye down by stretching
   // The picture inside the captured frame, in pixels. All zero = the whole frame.
   float sourceX = 0.0f, sourceY = 0.0f, sourceWidth = 0.0f, sourceHeight = 0.0f;
   // The next picture and its share of this refresh, 0 = only the current one.
@@ -94,7 +95,7 @@ public:
   bool FetchAnalysis(uint8_t *luma);
   // The same for whole lines of the picture, unscaled, four bytes per pixel: `count` from each
   // of `firsts` on.
-  void StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT> &firsts, UINT count);
+  bool StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT> &firsts, UINT count);
   bool FetchLines(std::vector<uint8_t> &pixels, UINT &width);
 
   ID3D11Device *Device() const { return m_device.Get(); }

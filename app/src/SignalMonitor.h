@@ -25,6 +25,9 @@ public:
   }
   // Frames per second of the input by the card's own clock, 0 = not known.
   double Fps() const { return m_fps; }
+  // Whether the card stores 1080p frame packing in fewer lines and stretches it back, which
+  // makes it slightly too high. False when unknown.
+  bool Stretches() const { return m_stretches; }
   // Whether the card answers, so that Get() is false only without a signal.
   bool Answers() const { return m_answers; }
   // Whether the card keeps the shape of the input and adds black borders when it
@@ -46,6 +49,7 @@ private:
   std::atomic<UINT64> m_changed{0}; // when the size changed
   std::atomic<bool> m_answers{false};
   std::atomic<bool> m_keepsShape{false};
+  std::atomic<bool> m_stretches{false};
   std::atomic<bool> m_wantJumps{false};
   std::atomic<UINT64> m_asked{0};
 };

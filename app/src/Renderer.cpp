@@ -322,6 +322,7 @@ void Renderer::Draw(ID3D11RenderTargetView *target, UINT width, UINT height,
   config.showOverlay = overlay != nullptr;
   config.trimAbove = settings.trimAbove;
   config.trimBelow = settings.trimBelow;
+  config.lowerShift = settings.lowerShift;
   config.nextShare = settings.next ? settings.nextShare : 0.0f;
   config.sourceRect[0] = settings.sourceX;
   config.sourceRect[1] = settings.sourceY;
@@ -512,15 +513,15 @@ bool Renderer::FetchAnalysis(uint8_t *luma) {
   return true;
 }
 
-void Renderer::StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT> &firsts,
+bool Renderer::StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT> &firsts,
                                  UINT count) {
   if (m_linesPending)
-    return;
+    return false;
   D3D11_TEXTURE2D_DESC desc = {}, old = {};
   input->GetDesc(&desc);
   for (const UINT first : firsts)
     if (first + count > desc.Height)
-      return;
+      return false;
   desc.Height = count * static_cast<UINT>(firsts.size());
   desc.Usage = D3D11_USAGE_STAGING;
   desc.BindFlags = 0;
@@ -529,7 +530,7 @@ void Renderer::StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT>
     m_linesStaging->GetDesc(&old);
   if ((old.Width != desc.Width || old.Height != desc.Height || old.Format != desc.Format) &&
       FAILED(m_device->CreateTexture2D(&desc, nullptr, m_linesStaging.ReleaseAndGetAddressOf())))
-    return;
+    return false;
   UINT to = 0;
   for (const UINT first : firsts) {
     const D3D11_BOX box = {0, first, 0, desc.Width, first + count, 1};
@@ -537,6 +538,7 @@ void Renderer::StartReadingLines(ID3D11Texture2D *input, const std::vector<UINT>
     to += count;
   }
   m_linesPending = true;
+  return true;
 }
 
 bool Renderer::FetchLines(std::vector<uint8_t> &pixels, UINT &width) {

@@ -1050,6 +1050,8 @@ bool App::OpenStream(const CaptureFormat &format) {
   m_rateMatched = false;
   m_matchFromSec = m_openedSec;
   m_edgeTimes = m_edgeTrim[0] = m_edgeTrim[1] = 0;
+  m_firstLook = 2;
+  m_firstLookEndSec = 0.0;
   return true;
 }
 
@@ -1550,9 +1552,15 @@ void App::SetSourceRect(RenderSettings &settings) const {
   if (settings.layout == StereoLayout::FramePacking && m_edgeChoice != 1) {
     settings.trimAbove = m_edgeChoice == 2 ? 3.0f : m_edgeTrim[0];
     settings.trimBelow = m_edgeChoice == 2 ? 3.0f : m_edgeTrim[1];
+    // For the few refreshes that the first look takes, everything it could find is covered.
+    if (m_edgeChoice == 0 && m_firstLook != 0 && IsFramePackedSize(m_frame->width, m_frame->height))
+      settings.trimAbove = settings.trimBelow = float(kEdgeLines);
   }
   if (IsFramePackedSize(m_frame->width, m_frame->height)) {
     settings.sourceHeight = m_frame->width == 1920 ? 2205.0f : 1470.0f;
+    // 2205 lines from 2046 come out 0.07 % too high, which adds up to nearly a line at the
+    // second eye.
+    settings.lowerShift = m_frame->width == 1920 && m_signal.Stretches() ? 1.0f : 0.0f;
     return;
   }
   // A frame-packed picture is nearly square, so a card that keeps its shape puts
@@ -1598,7 +1606,7 @@ void App::UpdateDetection() {
 void App::CheckBandEdge(const RenderSettings &settings) {
   std::vector<uint8_t> pixels;
   UINT width = 0;
-  if (m_renderer->FetchLines(pixels, width)) {
+  if (m_renderer->FetchLines(pixels, width) && m_firstLook != 2) { // or it is from before
     const auto line = [&](UINT y) { // as they were read, see below
       BandLine colors;
       const uint8_t *row = &pixels[size_t(y) * width * 4];
@@ -1621,6 +1629,20 @@ void App::CheckBandEdge(const RenderSettings &settings) {
       below.push_back(line(kPart * 3 + i));
       bottom.push_back(line(kPart * 5 - 1 - i));
     }
+    if (m_firstLook == 1) {
+      const bool colored = ColoredBand(middle, band);
+      const int found[2] = {LinesOfColor(above, band), LinesOfColor(below, band)};
+      const bool empty = colored && (found[0] < 0 || found[1] < 0); // there is no picture yet
+      // The colour can be missing in the first frames after a switch.
+      m_firstLook = empty || (!colored && NowSec() < m_firstLookEndSec) ? 2 : 0;
+      if (colored && !empty) {
+        m_edgeTrim[0] = found[0];
+        m_edgeTrim[1] = found[1];
+        Log("First look at the band (colour %.0f %.0f %.0f): it touches %d lines above and %d below",
+            band[2], band[1], band[0], found[0], found[1]);
+      }
+      return;
+    }
     // Both eyes have the same border, so each edge at the band is compared to the other eye's.
     const int seen[2] = {MixedLines(TouchedLines(above, band), TouchedLines(bottom, band)),
                          MixedLines(TouchedLines(below, band), TouchedLines(top, band))};
@@ -1640,19 +1662,30 @@ void App::CheckBandEdge(const RenderSettings &settings) {
   }
 
   const double now = NowSec();
-  if (!m_frame || settings.layout != StereoLayout::FramePacking || now - m_lastEdgeSec < 0.5)
+  if (!m_frame || settings.layout != StereoLayout::FramePacking)
+    return;
+  // Only at full size, because squeezed 3D can start in the middle of a stream.
+  const bool first = m_firstLook == 2 && !WaitingForCard() &&
+                     IsFramePackedSize(m_frame->width, m_frame->height);
+  if (!first && now - m_lastEdgeSec < 0.5)
     return;
   m_lastEdgeSec = now;
   // A line that is only partly in the eye counts as next to the band.
   const double top = settings.sourceY + settings.sourceHeight * 24.0 / 49.0,
                bottom = settings.sourceY + settings.sourceHeight * 25.0 / 49.0;
-  const UINT above = static_cast<UINT>(std::ceil(top - 0.01)) - 1, // the last line of the upper eye
-             below = static_cast<UINT>(std::floor(bottom + 0.01)),
-             last = static_cast<UINT>(settings.sourceY + settings.sourceHeight) - 1;
-  m_renderer->StartReadingLines(m_frame->texture.Get(),
-                                {static_cast<UINT>(settings.sourceY), above - kEdgeLines,
-                                 (above + below) / 2, below, last - kEdgeLines},
-                                kEdgeLines + 1);
+  const UINT shift = static_cast<UINT>(settings.lowerShift),
+             above = static_cast<UINT>(std::ceil(top - 0.01)) - 1, // the last line of the upper eye
+             below = static_cast<UINT>(std::floor(bottom + 0.01)) + shift,
+             last = static_cast<UINT>(settings.sourceY + settings.sourceHeight) - 1 - shift;
+  const std::vector<UINT> firsts = {static_cast<UINT>(settings.sourceY), above - kEdgeLines,
+                                    (above + below) / 2, below, last - kEdgeLines};
+  const bool reading =
+      m_renderer->StartReadingLines(m_frame->texture.Get(), firsts, kEdgeLines + 1);
+  if (first && reading) {
+    m_firstLook = 1;
+    if (m_firstLookEndSec == 0.0)
+      m_firstLookEndSec = now + 2.0;
+  }
 }
 
 StereoLayout App::CurrentLayout() const {
@@ -1857,6 +1890,7 @@ void App::RenderOutput() {
   FollowSoundSwitch();
   if (m_recorder.Recording() && m_frame)
     m_recorder.SetView({settings.layout, settings.swapEyes, settings.trimAbove, settings.trimBelow,
+                        settings.lowerShift,
                         {settings.sourceX, settings.sourceY, settings.sourceWidth,
                          settings.sourceHeight},
                         interval, !m_capture->NoSignal() && !WaitingForCard()});

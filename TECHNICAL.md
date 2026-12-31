@@ -22,9 +22,10 @@ Statements are marked where it matters:
   - [MS2130S: overtaking the input](#ms2130s-overtaking-the-input)
   - [The test builds](#the-test-builds)
   - [What did not work, and why](#what-did-not-work-and-why)
-  - [Tests of the released version](#tests-of-the-released-version)
+  - [Tests of the released versions](#tests-of-the-released-versions)
   - [Open questions](#open-questions)
   - [Status pages for programs](#status-pages-for-programs)
+  - [Version 1.1](#version-11)
   - [Flashing and rescue](#flashing-and-rescue)
   - [Building and testing](#building-and-testing)
 - [Software](#software)
@@ -113,6 +114,7 @@ The changes in short:
 - the 3D EDID built in,
 - a way around the 2048-line limit on both chips,
 - steadier output timing for frame packing on both chips,
+- since version 1.1: some later fixes from open-ms213x, see [Version 1.1](#version-11),
 - status pages that tell the PC what the card is really doing.
 
 "24" and "60" are only the names of the modes. The output follows the source, so the PC gets 23.976 fps, for example, and 59.94 from a PS3 or 60 from an Xbox 360.
@@ -247,7 +249,9 @@ be fixed, the second could not be explained.
 **The MS2130S also captures 4K, so why is this hard for it?** Its 4K modes avoid the problem. They either send the input straight to the JPEG
 encoder, past this buffer, or store 1080 lines and enlarge them. Neither gives 2205 exact lines in uncompressed form.
 
-### Tests of the released version
+### Tests of the released versions
+
+These counts are from version 1.0. A test build of version 1.1 was counted in 1080p 3D: 7872 frames on the MS2130 and 7904 on the MS2130S, none missing.
 
 | Input | MS2130 | MS2130S |
 |---|---|---|
@@ -264,12 +268,16 @@ In the 720p 3D run, 2000 frames were identical to the one before. **Assumed:** t
 - **Gaps every two seconds.** In builds 6 and 9 the missing frames of the MS2130S lay on a strict grid of 2.0125 seconds. Build 7 and the
   released version have none. Nothing in the firmware or the test program runs at that interval, and the cause was not found.
 - **Lost frames on a second PC.** The same MS2130S with the released firmware lost single frames there: 35 in two minutes of 720p 2D, 8 in
-  four minutes of 720p 3D and 2 in 76 seconds of 1080p 2D. On one PC it lost none. **Assumed:** the USB port or cable of the second PC.
+  four minutes of 720p 3D and 2 in 76 seconds of 1080p 2D. On one PC it lost none. With version 1.1, five minutes of 720p 3D on the second PC had
+  6 gaps on the MS2130S and 1 on the MS2130. **Assumed:** the USB port or cable of the second PC.
 - **USB connection lost once.** On that second PC the MS2130S dropped off USB once, 74 seconds into a 1080p 3D film, and was back after 11 seconds.
   **Measured:** the firmware kept running, so it had neither crashed nor lost power. **Assumed:** the USB connection was the cause. AR glasses were connected to the
-  same PC over USB-C. The slow return may be the firmware's: when the PC resets the connection in the middle of a control request, the firmware doesn't cancel
-  that request, and this could block the next ones. This was found by reading the code and was not reproduced.
+  same PC over USB-C. The slow return may be the firmware's: when the PC reset the connection in the middle of a control request, version 1.0 didn't cancel
+  that request, and this could block the next ones. This was found by reading the code and was not reproduced. Version 1.1 has a fix for it.
 - **Exact lines.** No way was found to deliver all 2205 lines unscaled without losing frames. It has not been shown to be impossible.
+- **Right eye slightly low in 1080p 3D.** Storing 2205 lines in 2046 and enlarging them again leaves the picture about 0.07 % too tall, so the right eye, which is
+  the lower one, ends up 0.7 to 0.9 lines too low. **Measured** on both cards, in 1.0 and 1.1. A test build that stored all lines had 0.02. 720p 3D is not scaled and has no offset.
+  3DConsoleBridge makes up for most of it since version 1.1.2, see [Cutting at the band](#cutting-at-the-band).
 
 ### Status pages for programs
 
@@ -285,25 +293,49 @@ Programs read the card's state over USB HID (report ID 1, command `0xA1` and a p
 
 On the MS2130, a read takes time away from the timing control, so a program should not ask more than about once a second for long.
 
+### Version 1.1
+
+Both images now come from the same source. The 3D sizes are the same as in 1.0. New are:
+
+- **MS2130S: one check per flash.** Version 1.0 marked itself invalid at every start until USB had worked for 3 seconds, so unplugging the card too soon meant
+  flashing it again. Version 1.1 does this only at the first start after a flash and then leaves a mark in the flash. That also ends the erasing and writing of a part
+  of the flash at every start. **Measured:** a card that was unplugged again after a short time started normally.
+  If a firmware with the mark hangs before USB works, its watchdog is meant to make it invalid again (**Simulated**). That can't help if it hangs before the watchdog runs.
+- **MS2130S: restart after a flash.** The jump into the ROM is made from a fixed address with a fresh stack.
+- **USB reset.** A reset by the PC in the middle of a control request now cancels that request.
+- **Signal changes.** The card tells the PC to drop a frame that was cut off by a signal change. The MS2130 also shows black while the source changes its mode, as
+  the MS2130S already did.
+- **Wrong size at the start.** Right after a signal change the card can measure a few lines too many, such as 1473 instead of 1470. If the picture was set up at that
+  moment, it stayed slightly squeezed, with green lines at the bottom, until the stream was opened again. **Measured** once on an MS2130 with a test build of 1.1; the same code was in 1.0.
+  The firmware now compares ten times a second and sets the picture up again, at most three times per signal. Status page 13 counts it in its last byte.
+  **Simulated:** the fault and its repair. On real cards the count was still 0 after 19 changes to 720p 3D.
+
+All but the last come from later versions of open-ms213x. The changes there to the timing of tear-free and low-latency output were left out, because they
+touch the code that keeps 3D free of lost frames.
+
 ### Flashing and rescue
 
 Flashing can leave a card permanently unusable, and nobody can promise that it won't. Read the warning in the README first; the
 exact commands are there too. The points that explain them:
 
-- **One tool for both cards.** The included tool finds the card, saves the original firmware, writes the new one and reads it back to compare. If it can't
-  save a valid backup, it writes nothing. The original firmware belongs to the card's maker and can't be offered for download, so the backup is the way back.
+- **One tool for both cards.** The included tool finds the card, saves the firmware in its flash, writes the new one and reads it back to compare. The
+  old firmware is read twice, and the saved file is read back too. If any of that doesn't match, nothing is written. This happens at every flash, whatever firmware is on the card.
+  A backup never overwrites another file, and the same firmware is saved only once. In recovery mode, or when an earlier flash of the custom firmware broke off, there is no valid firmware to save, and the tool goes on without a backup. The original firmware belongs to the card's maker and can't be offered for download, so the backup is the way back.
 - **The right image.** The tool compares the USB ID in the image with the card's and refuses a wrong one.
 - **The original MS2130S firmware on Windows.** It has three HID reports of 8, 63 and 4095 bytes, and Windows wants every buffer to be as long as the
   longest. The tool only knew short reports at first and did not find the card. It now sends its 8-byte commands in a 4096-byte buffer with zeros behind them, the
   method of [`ms213x_flash`](https://github.com/steve-m/ms213x_flash) (MIT licence). In a simulation with the original firmware file, both tools sent the same write commands,
   apart from filler bytes that the card doesn't use. **Measured** on a real card: the original firmware was put back, read, saved and replaced again without an error.
-  Saving took about 63 seconds, writing 43 and checking 63.
-- **Five seconds.** The MS2130S firmware marks itself as good only after a PC has set it up. If the card is unplugged earlier, it starts in its
-  ROM loader next time and has to be flashed again. In return, a firmware that doesn't start can be replaced over USB.
+  Backup, writing and checking took 114 seconds together.
+- **Five seconds.** After a flash, the MS2130S firmware is only marked valid once USB has worked for 3 seconds. If the card is unplugged earlier, it starts in its
+  ROM loader next time and has to be flashed again. In return, a firmware that doesn't start can be replaced over USB. When the tool restarts the card itself, it
+  waits for the mark (the step "Start"). In version 1.0 this applied to every start.
 - **After an interrupted write.** Leave the card plugged in and run the tool again. The old firmware keeps running in the card's memory until it is
   unplugged. On the MS2130, the header is written last, so a half-written image isn't started. The original firmware of the MS2130S is given
   the pages in order, with the checksums at the end. **Assumed:** its ROM checks them and refuses a half-written image. A card that comes back as its ROM
-  loader can be flashed again with the board named: `-b ms2130` or `-b ms2130s`. This was not tried on Windows with these two cards.
+  loader ("recovery mode" in the tool) can be flashed again with the board named: `-b ms2130` or `-b ms2130s`. **Measured** on an MS2130 on Windows. On the MS2130S this was only simulated.
+- **The MS2130's ROM loader after a broken write.** **Measured:** it doesn't reset its byte count when a new page starts. After a write that broke off, every later page
+  landed 144 bytes too far, so the card could not be flashed. The tool now finds out the leftover count and clears it first, and compares every page it has written. That brought the card back.
 - **Last resort.** If the card doesn't appear at all, holding pin 2 (data out) of the flash chip to ground while plugging it in should bring up
   the ROM loader. This is known from others and was not needed or tried here.
 - **For developers:** with the original MS2130S firmware, and in the ROM loader `345f:0001`, a HID report with any ID other than 1 can write to
@@ -311,7 +343,7 @@ exact commands are there too. The points that explain them:
 
 ### Building and testing
 
-The firmware is built with SDCC 4.6.0 from open-ms213x commit `2d1ccf3f0bed` plus one patch per card. The 8051 allows few luxuries:
+The firmware is built with SDCC 4.6.0 from open-ms213x commit `2d1ccf3f0bed` plus one patch for both cards. The 8051 allows few luxuries:
 no floating point, no recursion, and a very small stack.
 The worst case is 61 of 140 bytes on the MS2130 and 63 of 159 on the MS2130S.
 
@@ -455,11 +487,21 @@ again. **Measured:** 0 to 2 lines above the band and 0 to 3 below it, depending 
 reads eight lines on each side of the band and compares each with its neighbour. A mixed line lies between the band's colour
 and the next line. Lines that are found mixed three times in a row are covered with the next clean one.
 
+Consoles often send the band as YCbCr 0,0,0, which shows as dark green. The three looks took about 1.5 seconds, and until then a thin green
+line could be seen at the edge of an eye. A band with a colour can't be a border of the game, so one look is enough there. It is taken at the
+first frame after a switch. The green can be missing in the first frames, so the program keeps looking for up to two seconds, and covers
+eight lines on each side meanwhile.
+
 A first version decided this by the model of the card. That was dropped, because it would have been wrong for the next firmware.
 
 Some Xbox 360 games draw a black border of their own around both eyes. Next to the band it looks just like mixed lines, and an earlier version covered it there, in
 one eye only. **Measured** in one game: about 3 lines at the top and bottom of each eye. Now each edge at the band is compared with the outer edge of the other
 eye, which the band can't have touched. If the black lines are there too, they belong to the game and stay.
+
+Storing 2205 lines in 2046 also makes the frame come back about 0.07 % too tall, which adds up to nearly one line at the second eye.
+**Measured** in 1080p 3D: the right eye was 0.87 lines too low on the MS2130S and 0.72 on the MS2130. The card's status page 18 says whether
+it stores the frame line by line. If it doesn't, the program cuts the right eye one line later, which leaves 0.11 and 0.28 lines. 720p 3D is
+stored line by line and had no offset.
 
 ### Refresh rates
 

@@ -204,6 +204,30 @@ void CheckBandTrim(Renderer &r) {
   printf("%s band trim\n", ok ? "ok    " : "FAILED");
 }
 
+// Where the card has moved the lower eye down by a line, both eyes have to line up again, and the
+// black lines that the card adds at the end must not show.
+void CheckLowerShift(Renderer &r) {
+  const Picture source = Source(StereoLayout::FramePacking, 1920, 2205);
+  Picture p = Blank(1920, 2206);
+  for (UINT y = 0; y < 2204; ++y)
+    for (UINT x = 0; x < 1920; ++x)
+      p.Set(x, y, source.At(x, y < 1100 ? y : y - 1));
+  RenderSettings s = {StereoLayout::FramePacking, OutputMode::SideBySide, false};
+  s.sourceWidth = 1920.0f;
+  s.sourceHeight = 2205.0f;
+  s.lowerShift = 1.0f;
+  const Picture out = Render(r, Upload(r, p).Get(), s, 3840, 1080);
+  bool ok = true;
+  for (UINT y = 0; y < 1080; ++y)
+    for (int eye = 0; eye < 2; ++eye) {
+      const UINT line = eye ? std::min(y, 1077u) : y;
+      const Pixel got = out.At(960 + 1920 * eye, y), want = source.At(960, line + 1125 * eye);
+      ok = ok && got.r == want.r && got.g == want.g && got.b == want.b;
+    }
+  g_failures += !ok;
+  printf("%s lower eye one line up\n", ok ? "ok    " : "FAILED");
+}
+
 // A refresh that is half one picture and half the next shows the light of both.
 void CheckBlend(Renderer &r) {
   Picture a = Blank(1920, 2205), b = Blank(1920, 2205);
@@ -302,6 +326,7 @@ int main() {
   CheckShape(r, StereoLayout::Mono, 1600, 1200, OutputMode::Flat, 1920, 1080, 240, 0);
   CheckShape(r, StereoLayout::FramePacking, 1920, 2205, OutputMode::HalfSideBySide, 3840, 1080, 480, 0);
   CheckShape(r, StereoLayout::FramePacking, 1920, 2205, OutputMode::SideBySide, 2880, 1600, 0, 395);
+  CheckLowerShift(r);
   CheckBandTrim(r);
   CheckBlend(r);
   CheckOverlay(r, StereoLayout::FramePacking, 1920, 2205, OutputMode::SideBySide, 3840, 1080, 12);

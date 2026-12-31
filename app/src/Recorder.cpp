@@ -383,6 +383,7 @@ struct Recorder::Worker {
     c.swapEyes = v.swapEyes;
     c.trimAbove = v.trimAbove;
     c.trimBelow = v.trimBelow;
+    c.lowerShift = v.lowerShift;
     std::copy(std::begin(v.source), std::end(v.source), c.sourceRect);
     const float picture = PictureAspect(v.layout, v.source[2], v.source[3]),
                 eye = float(file->eye.width) / file->eye.height;

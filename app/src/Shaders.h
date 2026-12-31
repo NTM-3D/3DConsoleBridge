@@ -13,6 +13,8 @@ struct ShaderConfig {
   float nextShare;
   float overlayShift;
   float overlayScale[2];
+  float lowerShift;
+  float unused[3];
 };
 static_assert(sizeof(ShaderConfig) % 16 == 0);
 
@@ -37,6 +39,8 @@ cbuffer Config : register(b0) {
     float NextShare;     // how much of this refresh belongs to the next frame already
     float OverlayShift;  // how far each eye's overlay moves inwards, which brings it forward
     float2 OverlayScale; // share of the eye's area that the overlay fills
+    float LowerShift;    // how many lines the lower eye of frame packing sits too low
+    float3 Unused;
 };
 
 struct PSInput { float4 position : SV_Position; float2 uv : TEXCOORD0; };
@@ -65,7 +69,14 @@ float3 SampleFrame(int eye, float2 uv) {
         // 1080+45+1080 and 720+30+720 lines are both 24:1:24, at any scale.
         extent.y = SourceRect.w * 24.0f / 49.0f;
         origin.y = source ? SourceRect.w * 25.0f / 49.0f : 0.0f;
-        if (source) lowest.y += TrimBelow; else highest.y -= TrimAbove;
+        if (source) {
+            // The lines at the end that it moves onto are the card's own black ones.
+            origin.y += LowerShift;
+            lowest.y += TrimBelow;
+            highest.y -= 2.0f * LowerShift;
+        } else {
+            highest.y -= TrimAbove;
+        }
     } else if (InputLayout == 2) {
         extent.x = SourceRect.z * 0.5f;
         origin.x = source ? extent.x : 0.0f;
