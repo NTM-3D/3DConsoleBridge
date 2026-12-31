@@ -396,6 +396,7 @@ int Capture::CountSteps(LONGLONG timestamp) {
       Log("The card sends %.2f fps in this format", 1.0 / usual);
       m_stamps.Reset(usual);
       m_clock.Reset(usual);
+      m_sourceFps = 0.0;
       m_rate.Reset();
       m_arrivals.Reset();
       for (const Gap &g : m_gaps) // none of these was lost
@@ -532,6 +533,8 @@ double Capture::SourceFps(double seconds) {
 
 void Capture::SetSourceFps(double fps) {
   std::lock_guard<std::mutex> guard(m_lock);
+  if (std::abs(fps * m_clock.Interval() - 1.0) > 0.01)
+    return; // the card sends another rate than it gets
   m_sourceFps = fps;
   m_clock.SetInterval(1.0 / fps);
 }

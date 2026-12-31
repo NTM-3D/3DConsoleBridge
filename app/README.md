@@ -10,7 +10,7 @@ For the hardware, see the [main page](../README.md), and for the capture card's 
 - **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. They can be changed while playing.
 - **Works with today's cards,** which squeeze a frame-packed picture into 1920x1080, and accepts the full 1920x2205 and 1280x1470 (with up to three padding lines below, or 1920x2160 and 1280x1440 without the blank lines) from firmware that offers them. It cuts out the blank lines exactly.
 - **Keeps the picture's shape** on every display, with black borders where it doesn't fit.
-- **Switches the display** to the resolution and refresh rate that match what the console sends in 3D, or to those of your choice, and back afterwards.
+- **Switches the display** to the resolution and refresh rate that match what the console sends, or to those of your choice, and back afterwards.
 - **Even playback.** Every picture gets the same time on screen, however unevenly the frames arrive, and also when the display's refresh rate doesn't match.
 - **Plays the card's sound** on Windows' default speaker, in time with the picture.
 - **Records while you play** to MP4, video and sound of the capture card, in the 3D format of your choice, whatever the output is.
@@ -30,7 +30,7 @@ Everything else works without these.
 ## Usage
 
 1. Start `3DConsoleBridge.exe`. Starting it again shows the window that is already open. It picks the capture card by itself.
-2. Pick the output mode and display. A display that is far wider than normal, such as AR glasses in 3D mode, is picked automatically, and LeiaSR and DisplayXR find their own display. The output and the two resolutions are remembered for each display, so picking a display brings back what you chose for it. LeiaSR and DisplayXR are greyed out where they aren't installed.
+2. Pick the output mode and display. A display that is far wider than normal, such as AR glasses in 3D mode, is picked automatically, and LeiaSR and DisplayXR find their own display. The output and the resolutions are remembered for each display, so picking a display brings back what you chose for it. LeiaSR and DisplayXR are greyed out where they aren't installed.
 3. Press **Start**.
 
 In the *Full* modes each eye keeps its shape, for displays with room for both, such as 3840x1080 on AR glasses. In the *Half* modes each eye is squeezed to half its size, and a 3D TV or monitor stretches it again.

@@ -19,7 +19,7 @@ It works without modifying the console, and you can still record or stream with 
 <table>
   <tr>
     <td><img src="Images/main_window.png" width="200" alt="Main window of 3DConsoleBridge"></td>
-    <td><img src="Images/overlay_3d.png" width="515" alt="3D game with the overlay, one image per eye"></td>
+    <td><img src="Images/overlay_3d.png" width="550" alt="3D game with the overlay, one image per eye"></td>
   </tr>
   <tr>
     <td>Main window</td>
@@ -142,8 +142,8 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 - **Detects 3D by itself.** It follows the console between 2D and 3D, and recognises Frame Packing, Half Side-by-Side and Half Top-and-Bottom.
 - **Output modes:** LeiaSR, DisplayXR, Full or Half Side by Side (Full for AR glasses), Full or Half Over/Under, Row Interlaced, Column Interlaced, Checkerboard, Anaglyph Red/Cyan and 2D. You can change them while playing.
-- **Switches your display** to the resolution and refresh rate that match what the console sends in 3D, or to the ones you choose, and back afterwards.
-- **Remembers your choices per display:** the output and both resolutions, so AR glasses and a TV can share one PC.
+- **Switches your display** to the resolution and refresh rate that match what the console sends, or to the ones you choose, and back afterwards.
+- **Remembers your choices per display:** the output and the resolutions, so AR glasses and a TV can share one PC.
 - **Keeps the aspect ratio** on every display.
 - **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.
 - **Plays the sound** of the card on the default speaker in Windows, in time with the picture.

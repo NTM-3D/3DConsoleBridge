@@ -33,8 +33,9 @@ constexpr double kAnalysisIntervalSec = 0.1;
 constexpr double kSettingsIntervalSec = 1.0 / 15.0; // while video is running
 
 constexpr ScreenMode kDesktopMode = {0, 0, 1}; // "Same as desktop"
-constexpr const wchar_t *kModeKeys[2][2] = {{L"Mode1080pSize", L"Mode1080pMilliHz"},
-                                             {L"Mode720pSize", L"Mode720pMilliHz"}};
+constexpr const wchar_t *kModeKeys[3][2] = {{L"Mode1080pSize", L"Mode1080pMilliHz"},
+                                             {L"Mode720pSize", L"Mode720pMilliHz"},
+                                             {L"Mode2DSize", L"Mode2DMilliHz"}};
 
 struct InputChoice {
   const char *name;
@@ -813,7 +814,7 @@ void App::RefreshScreenModes() {
   const bool ownSizeOnly = FindsOwnDisplay(m_outputMode);
   m_screenModesDevice = device;
   m_screenModes.clear();
-  for (int i = 0; i < 2; ++i)
+  for (int i = 0; i < 3; ++i)
     m_suggestedMode[i] = {};
   DEVMODEW now = {};
   now.dmSize = sizeof(now);
@@ -883,7 +884,7 @@ void App::SuggestModes() {
   for (ScreenMode &m : real)
     if (const UINT other = OtherRate(m))
       m.milliHz = other;
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < 3; ++i) {
     const ScreenMode best =
         SuggestMode(real, m_suggestedSize.width, m_suggestedSize.height, m_matchFps[i]);
     for (size_t m = 0; m < real.size(); ++m)
@@ -902,7 +903,7 @@ bool App::Offered(const ScreenMode &mode) const {
   return std::find(m_screenModes.begin(), m_screenModes.end(), mode) != m_screenModes.end();
 }
 
-// What to switch the display to for 1080p 3D (0) and 720p 3D (1), all 0 = nothing. A choice
+// What to switch the display to for one InputKind, all 0 = nothing. A choice
 // that was made for another display waits until that one is back.
 ScreenMode App::ModeFor(int i) const {
   if (m_chosenMode[i] == kDesktopMode)
@@ -960,7 +961,7 @@ void App::LoadDisplaySettings() {
 
 void App::LoadDisplayModes() {
   const std::wstring section = SavedSection(m_displays[m_displayIdx]);
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < 3; ++i) {
     DWORD pixels, milliHz;
     m_chosenMode[i] = {};
     if (ReadDword(kModeKeys[i][0], pixels, section) && ReadDword(kModeKeys[i][1], milliHz, section))
@@ -984,7 +985,7 @@ void App::SaveSettings() {
     return;
   const std::wstring section = kDisplaySection + DisplayKey(m_displays[m_displayIdx]);
   WriteDword(L"Output", static_cast<DWORD>(m_outputMode), section);
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < 3; ++i) {
     WriteDword(kModeKeys[i][0], m_chosenMode[i].width << 16 | m_chosenMode[i].height, section);
     WriteDword(kModeKeys[i][1], m_chosenMode[i].milliHz, section);
   }
@@ -1038,6 +1039,7 @@ bool App::OpenStream(const CaptureFormat &format) {
   m_blendDecision.Reset();
   m_blend = false;
   m_rateMatched = false;
+  m_matchFromSec = m_openedSec;
   m_edgeTimes = m_edgeTrim[0] = m_edgeTrim[1] = 0;
   return true;
 }
@@ -1057,7 +1059,7 @@ std::string App::OverlayMessage() const {
   if (CardAway())
     return m_cardGone ? "Card disconnected, waiting" : "Waiting for the card";
   // The card mostly answers before the first frame, and then there is nothing to say.
-  if (Matching() && !WaitingForCard() && !m_capture->NoSignal() && NowSec() - m_openedSec > 1.0)
+  if (Matching() && !WaitingForCard() && !m_capture->NoSignal() && NowSec() - m_matchFromSec > 1.0)
     return "Auto matching...";
   return "";
 }
@@ -1320,17 +1322,46 @@ void App::StopWithMessage(const std::wstring &message) {
   MessageBoxW(m_hwndSettings, message.c_str(), kTitle, MB_OK | MB_ICONWARNING);
 }
 
-// "Auto match" goes by the rate that the console really sends in 3D, such as 60.000 or 59.940.
+// 0 = 1080p 3D, 1 = 720p 3D, 2 = 2D.
+int KindForSize(UINT width, UINT height) {
+  return LayoutForSize(width, height) == StereoLayout::Mono ? 2 : width == 1920 ? 0 : 1;
+}
+
+// The same for what is captured now.
+int App::InputKind() const {
+  UINT width = m_openFormat.width, height = m_openFormat.height;
+  if (KindForSize(width, height) == 2 && NowSec() - m_inputHeightSinceSec > 0.5)
+    m_signal.Get(width, height); // captured in another size, but what counts is the console
+  return KindForSize(width, height);
+}
+
+// Whether the console went to 3D and the card is about to be opened that way.
+bool App::InputChanging() const {
+  UINT width = 0, height = 0;
+  return InputKind() == 2 && m_signal.Get(width, height) && KindForSize(width, height) != 2;
+}
+
+// "Auto match" goes by the rate that the console really sends, such as 60.000 or 59.940.
 // The card knows it at once. If it can't be asked, the frames have to be timed first.
 void App::MatchFrameRate() {
-  if (m_capture->NoSignal())
+  const bool noSignal = m_capture->NoSignal();
+  if (noSignal || WaitingForCard())
+    m_matchFromSec = NowSec();
+  if (noSignal)
     m_rateMatched = false; // it may be another console afterwards
-  if (m_rateMatched ||
-      LayoutForSize(m_openFormat.width, m_openFormat.height) == StereoLayout::Mono)
+  if (noSignal || InputChanging())
     return;
+  const int kind = InputKind();
   UINT width = 0, height = 0;
-  const bool same = m_signal.Get(width, height) && width == m_openFormat.width;
-  double fps = same ? m_signal.Fps() : 0.0;
+  const bool same = m_signal.Get(width, height) && KindForSize(width, height) == kind;
+  const double card = same ? m_signal.Fps() : 0.0;
+  if (card != 0.0 && card != m_cardFps)
+    m_rateMatched = false;
+  if (m_rateMatched)
+    return;
+  double fps = card;
+  while (fps > 61.0) // the card passes on every second frame
+    fps /= 2.0;
   if (fps == 0.0)
     fps = StandardRate(m_capture->SourceFps(4.0));
   if (fps != 0.0)
@@ -1340,33 +1371,26 @@ void App::MatchFrameRate() {
   if (fps == 0.0)
     return;
   m_rateMatched = true;
-  double &match = m_matchFps[m_openFormat.width == 1920 ? 0 : 1];
-  if (match == fps)
+  m_cardFps = card;
+  if (m_matchFps[kind] == fps)
     return;
-  match = fps;
+  m_matchFps[kind] = fps;
   SuggestModes();
 }
 
 // Whether the display waits for that, so that it switches only once. Not for longer than
 // timing the frames takes.
 bool App::Matching() const {
-  const ScreenMode &chosen = m_chosenMode[m_openFormat.width == 1920 ? 0 : 1];
-  return m_active && !m_rateMatched && NowSec() - m_openedSec < 15.0 &&
-         LayoutForSize(m_openFormat.width, m_openFormat.height) != StereoLayout::Mono &&
+  const ScreenMode &chosen = m_chosenMode[InputKind()];
+  return m_active && !m_rateMatched && NowSec() - m_matchFromSec < 15.0 &&
          !(chosen == kDesktopMode) && !Offered(chosen);
 }
 
-// Switches the output display to the mode picked for what the console sends now,
-// and back when the console leaves 3D.
+// Switches the output display to the mode picked for what the console sends now.
 void App::ApplyScreenMode() {
-  if (Matching())
+  if (Matching() || InputChanging())
     return;
-  UINT width = m_openFormat.width, height = m_openFormat.height;
-  if (LayoutForSize(width, height) == StereoLayout::Mono && NowSec() - m_inputHeightSinceSec > 0.5)
-    m_signal.Get(width, height); // captured in another size, but what counts is the console
-  const ScreenMode wanted = LayoutForSize(width, height) == StereoLayout::Mono
-                                ? ScreenMode{}
-                                : ModeFor(width == 1920 ? 0 : 1);
+  const ScreenMode wanted = ModeFor(InputKind());
   if (wanted == m_activeMode && (wanted.milliHz == 0 || m_activeModeDevice == m_outputDevice))
     return;
   // Taken off the screen first, so that it never shows in the wrong size.
@@ -2098,10 +2122,12 @@ int App::RenderSettingsUI() {
   beginCard();
   ImGui::SetCursorPos(ImVec2(rowLeft, ImGui::GetCursorPosY() + px(8.0f)));
   ImGui::TextDisabled("Switch the display while playing");
-  for (int i = 0; i < 2; ++i) {
+  for (const int i : {2, 0, 1}) {
     const bool desktop = m_chosenMode[i] == kDesktopMode;
     const bool match = !desktop && !Offered(m_chosenMode[i]);
-    comboRow(i == 0 ? "3D 1080p, 24 fps" : "3D 720p, 60 fps",
+    comboRow(i == 0   ? "3D 1080p, 24 fps"
+             : i == 1 ? "3D 720p, 60 fps"
+                      : "2D",
              !match                  ? ModeText(m_chosenMode[i])
              : !m_screenModes.empty() ? "Auto match"
              : m_lookForDisplay && !m_active ? "Looking for the display"

@@ -484,7 +484,7 @@ result is there after about 5 seconds. **Measured:** 119.879 Hz where Windows sa
 
 #### Auto match
 
-For each kind of 3D, Auto match picks the display mode, unless "Same as desktop" or a fixed one is chosen:
+For 2D, 1080p 3D and 720p 3D, Auto match picks the display mode, unless "Same as desktop" or a fixed one is chosen:
 
 1. The size is the monitor's own from its EDID, or the current one if that is larger. For side-by-side output, a size of double width is preferred, as AR glasses have it.
    LeiaSR and DisplayXR only work in the display's current size.
@@ -496,8 +496,8 @@ For each kind of 3D, Auto match picks the display mode, unless "Same as desktop"
 
 What counts is the rate that the console really sends. The PS3 sends 59.94 frames per second in 720p 3D and the Xbox 360 exactly 60,
 so one needs 119.88 Hz and the other 120. The card times each frame of its input with its 24 MHz clock and reports the result on status page 1.
-**Measured** on an MS2130 with both consoles: the program had the rate about 0.2 seconds after it saw the input, before the first 3D frame, and the
-display switched once. If the card doesn't report a rate, the program times the frames itself, which takes about 7 to 9 seconds. The display waits for that.
+**Measured** on an MS2130 with both consoles: the program had the rate about 0.2 seconds after it saw the input, before the first 3D frame. The
+PS3 went through 1080p 2D, 720p 3D and 1080p 3D at 119.88 Hz without a switch in between, and after moving the cable to the Xbox 360 the display switched once, to 120 Hz. If the card doesn't report a rate, the program times the frames itself, which takes about 7 to 9 seconds. The display waits for that.
 
 If the display already runs like that, nothing is switched. The desktop's mode comes back at the end. Both changes are
 temporary, so Windows undoes them even if the program crashes.

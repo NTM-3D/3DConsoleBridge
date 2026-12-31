@@ -23,7 +23,7 @@ public:
   bool GetSettled(UINT &width, UINT &height) const {
     return Get(width, height) && GetTickCount64() - m_changed > 2500;
   }
-  // Frames per second of a 3D input by the card's own clock, 0 = not known.
+  // Frames per second of the input by the card's own clock, 0 = not known.
   double Fps() const { return m_fps; }
   // Whether the card answers, so that Get() is false only without a signal.
   bool Answers() const { return m_answers; }

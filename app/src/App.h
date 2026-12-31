@@ -78,6 +78,8 @@ private:
   void SuggestModes();
   void MatchFrameRate();
   bool Matching() const;
+  int InputKind() const;
+  bool InputChanging() const;
   std::string OverlayMessage() const;
   void ApplyScreenMode();
   void SetScreenMode(const ScreenMode &mode);
@@ -155,11 +157,14 @@ private:
   ScreenMode m_suggestedSize; // milliHz isn't used
   ScreenMode m_desktopMode;   // what the display runs at by itself, milliHz 0 = not known
   // For 1080p 3D and 720p 3D. All 0 = "Auto match", kDesktopMode = no change.
-  ScreenMode m_chosenMode[2];
-  ScreenMode m_suggestedMode[2];
-  bool m_suggestedIsDesktop[2] = {}; // the display runs like that already
-  double m_matchFps[2] = {24000.0 / 1001, 60000.0 / 1001}; // what the console sends, so far
-  bool m_rateMatched = false;        // measured since the card was opened
+  // For 1080p 3D, 720p 3D and 2D, see InputKind.
+  ScreenMode m_chosenMode[3];
+  ScreenMode m_suggestedMode[3];
+  bool m_suggestedIsDesktop[3] = {}; // the display runs like that already
+  double m_matchFps[3] = {24000.0 / 1001, 60000.0 / 1001, 60000.0 / 1001}; // what the console sends, so far
+  bool m_rateMatched = false;        // known since the card was opened
+  double m_cardFps = 0.0;            // what the card said then, 0 = nothing
+  double m_matchFromSec = 0.0;       // when the search for it began
   struct MeasuredMode {
     ScreenMode mode;
     UINT milliHz;
