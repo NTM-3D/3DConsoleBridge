@@ -6,7 +6,7 @@ It works without modifying the console, and you can still record or stream with 
 
 ## Download
 
-- Program for Windows: [3DConsoleBridge v1.1.2](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.2)
+- Program for Windows: [3DConsoleBridge v1.2.0](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.2.0)
 - Firmware for the capture card: [3DConsoleBridge firmware v1.1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1.1). Read the warning below before you flash it.
 
 > [!CAUTION]
@@ -141,7 +141,7 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 
 ## Use 3DConsoleBridge
 
-1. Download [3DConsoleBridge v1.1.2](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.2), unzip it and start `3DConsoleBridge.exe`. It picks the capture card by itself.
+1. Download [3DConsoleBridge v1.2.0](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.2.0), unzip it and start `3DConsoleBridge.exe`. It picks the capture card by itself.
 2. Pick the output mode and the display.
 3. Press **Start**.
 
@@ -151,6 +151,7 @@ The normal sizes, such as 1920x1080, are still there. In 1080p 3D the picture is
 - **Remembers your choices per display:** the output and the resolutions, so AR glasses and a TV can share one PC.
 - **Keeps the aspect ratio** on every display.
 - **Even motion.** Every frame gets the same time on screen. Where the refresh rate of the display doesn't fit the video, the refresh between two frames shows a mix of both.
+- **Low latency.** With this firmware, both cards pass each frame on without holding it back, in 2D and 720p 3D.
 - **Plays the sound** of the card on the default speaker in Windows, in time with the picture.
 - **Records while you play**, in 3D and with sound. See [Record](#record).
 - **Overlay** with measured values only: input format and size, frame rate, the display's true refresh rate, latency, and lost, skipped and uneven frames. On a 3D output it floats slightly in front of the picture, in 2D as well.

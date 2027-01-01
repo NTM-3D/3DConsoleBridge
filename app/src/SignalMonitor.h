@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CardStatus.h"
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -7,8 +8,8 @@
 #include <windows.h>
 
 // Asks a card running open-ms213x firmware what the console is sending, through
-// its read-only HID status report. Cards with stock firmware don't answer, and
-// then Get() stays false.
+// its HID status report. Cards with stock firmware don't answer, and then Get()
+// stays false. While it runs, it also switches the card to low latency.
 class SignalMonitor {
 public:
   ~SignalMonitor() { Stop(); }
@@ -33,8 +34,11 @@ public:
   // Whether the card keeps the shape of the input and adds black borders when it
   // is captured in another size, instead of stretching it.
   bool KeepsShape() const { return m_keepsShape; }
-  // Writes to the log how often the card has lost step with the console so far.
-  void LogSyncJumps() { m_wantJumps = true; }
+  // Whether the card sends its frames in the colours of BT.601. False when unknown.
+  bool Bt601() const { return m_bt601; }
+  // Writes to the log what the card knows about a frame that was lost: how often it has lost step
+  // with the console so far, and the errors on the HDMI cable.
+  void LogLostFrame() { m_frameLost = true; }
   // Milliseconds since the card was asked last, which takes time on the USB cable.
   UINT64 SinceAsked() const { return GetTickCount64() - m_asked; }
 
@@ -50,6 +54,7 @@ private:
   std::atomic<bool> m_answers{false};
   std::atomic<bool> m_keepsShape{false};
   std::atomic<bool> m_stretches{false};
-  std::atomic<bool> m_wantJumps{false};
+  std::atomic<bool> m_frameLost{false};
+  std::atomic<bool> m_bt601{false};
   std::atomic<UINT64> m_asked{0};
 };

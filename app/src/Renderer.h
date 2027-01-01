@@ -38,6 +38,7 @@ struct RenderSettings {
   bool swapEyes = false;
   float trimAbove = 0.0f, trimBelow = 0.0f; // lines to hide next to the frame-packing band
   float lowerShift = 0.0f; // lines that the card has moved the lower eye down by stretching
+  bool bt601 = false;      // the frame holds BT.601 colours, which Windows took for BT.709
   // The picture inside the captured frame, in pixels. All zero = the whole frame.
   float sourceX = 0.0f, sourceY = 0.0f, sourceWidth = 0.0f, sourceHeight = 0.0f;
   // The next picture and its share of this refresh, 0 = only the current one.

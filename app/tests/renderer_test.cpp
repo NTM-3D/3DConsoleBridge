@@ -278,6 +278,37 @@ void CheckOverlay(Renderer &r, StereoLayout layout, UINT sw, UINT sh, OutputMode
 }
 } // namespace
 
+// RGB that the card has turned into BT.601 and Windows has decoded as BT.709. Without the flag
+// nothing changes. Colours that Windows had to cut off can't come back whole, so there are none.
+void CheckColors(Renderer &r) {
+  const Pixel colors[] = {{255, 255, 255}, {0, 0, 0},      {128, 128, 128}, {180, 120, 90},
+                          {90, 150, 70},   {60, 90, 170},  {200, 180, 60},  {150, 70, 130}};
+  for (const Pixel &c : colors) {
+    const double y = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    const double pb = (c.b - y) / 1.772, pr = (c.r - y) / 1.402;
+    const double wrong[3] = {y + 1.5748 * pr, y - 0.1873 * pb - 0.4681 * pr, y + 1.8556 * pb};
+    const Pixel sent = {int(std::lround(wrong[0])), int(std::lround(wrong[1])),
+                        int(std::lround(wrong[2]))};
+    Picture p = Blank(64, 64);
+    for (UINT i = 0; i < 64 * 64; ++i)
+      p.Set(i % 64, i / 64, sent);
+    const auto input = Upload(r, p);
+    RenderSettings s = {StereoLayout::Mono, OutputMode::Flat, false};
+    const auto error = [&](const Pixel &want) {
+      const Pixel got = Render(r, input.Get(), s, 64, 64).At(32, 32);
+      return std::max({std::abs(want.r - got.r), std::abs(want.g - got.g),
+                       std::abs(want.b - got.b)});
+    };
+    const int plain = error(sent);
+    s.bt601 = true;
+    const int fixed = error(c);
+    const bool ok = plain == 0 && fixed <= 2;
+    g_failures += !ok;
+    printf("%s colour %d,%d,%d comes as %d,%d,%d, corrected error %d/255\n",
+           ok ? "ok    " : "FAILED", c.r, c.g, c.b, sent.r, sent.g, sent.b, fixed);
+  }
+}
+
 int main() {
   HWND hwnd = CreateWindowExW(0, L"STATIC", L"test", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr,
                               GetModuleHandleW(nullptr), nullptr);
@@ -329,6 +360,7 @@ int main() {
   CheckLowerShift(r);
   CheckBandTrim(r);
   CheckBlend(r);
+  CheckColors(r);
   CheckOverlay(r, StereoLayout::FramePacking, 1920, 2205, OutputMode::SideBySide, 3840, 1080, 12);
   CheckOverlay(r, StereoLayout::Mono, 1920, 2205, OutputMode::SideBySide, 3840, 1200, 12);
   CheckOverlay(r, StereoLayout::Mono, 1280, 1470, OutputMode::Flat, 3840, 2160, 12);

@@ -1546,6 +1546,7 @@ void App::FollowInputSize() {
 void App::SetSourceRect(RenderSettings &settings) const {
   if (!m_frame)
     return;
+  settings.bt601 = m_signal.Bt601();
   const float frameWidth = float(m_frame->width), frameHeight = float(m_frame->height);
   settings.sourceWidth = frameWidth;
   settings.sourceHeight = frameHeight;
@@ -1890,7 +1891,7 @@ void App::RenderOutput() {
   FollowSoundSwitch();
   if (m_recorder.Recording() && m_frame)
     m_recorder.SetView({settings.layout, settings.swapEyes, settings.trimAbove, settings.trimBelow,
-                        settings.lowerShift,
+                        settings.lowerShift, settings.bt601,
                         {settings.sourceX, settings.sourceY, settings.sourceWidth,
                          settings.sourceHeight},
                         interval, !m_capture->NoSignal() && !WaitingForCard()});
@@ -1975,7 +1976,7 @@ void App::CheckPacing(const FramePtr &next) {
   else if (next->lateSec > 0.003)
     snprintf(cause, sizeof(cause), "the next one came %.1f ms late", next->lateSec * 1000.0);
   if (next->missingBefore > 0)
-    m_signal.LogSyncJumps();
+    m_signal.LogLostFrame();
   Log("Uneven: frame shown for %.1f refreshes instead of %.2f, %s", m_onScreen, ideal, cause);
 }
 
@@ -2498,9 +2499,9 @@ std::string App::ResolutionText() const {
 // What the console sends and how it is read.
 std::string App::FormatText() const {
   switch (CurrentLayout()) {
-  case StereoLayout::FramePacking: return "3D" + ResolutionText() + " (Frame packing)";
-  case StereoLayout::SideBySide:   return "3D" + ResolutionText() + " (Side by side)";
-  case StereoLayout::TopAndBottom: return "3D" + ResolutionText() + " (Top and bottom)";
+  case StereoLayout::FramePacking: return "3D" + ResolutionText() + " (FP)";
+  case StereoLayout::SideBySide:   return "3D" + ResolutionText() + " (SBS)";
+  case StereoLayout::TopAndBottom: return "3D" + ResolutionText() + " (TAB)";
   default:                         return "2D" + ResolutionText();
   }
 }
@@ -2519,7 +2520,7 @@ void App::RenderOverlay() {
     char value[64];
     snprintf(value, sizeof(value), format, values...);
     char full[96];
-    snprintf(full, sizeof(full), "%s%-18s%.25s", text.empty() ? "" : "\n", name, value);
+    snprintf(full, sizeof(full), "%s%-18s%.14s", text.empty() ? "" : "\n", name, value);
     text += full;
   };
   // "-" without a signal, and "measuring" until a value can be relied on.
@@ -2533,7 +2534,7 @@ void App::RenderOverlay() {
     else
       line(name, "measuring");
   };
-  line("Capture", "%s", waiting    ? "waiting for the card"
+  line("Capture", "%s", waiting    ? "waiting"
                         : noSignal ? "no signal"
                                    : FormatText().c_str());
   // What the console sends. The card may capture it in another size.
@@ -2550,7 +2551,13 @@ void App::RenderOverlay() {
     line("Refresh rate", "%.3f Hz", 1.0 / length);
   else
     line("Refresh rate", "measuring");
-  line("Output", "%s", OutputModeName(m_outputMode));
+  line("Output", "%s", m_outputMode == OutputMode::SideBySide         ? "Full SBS"
+                       : m_outputMode == OutputMode::HalfSideBySide   ? "Half SBS"
+                       : m_outputMode == OutputMode::TopAndBottom     ? "Full TAB"
+                       : m_outputMode == OutputMode::HalfTopAndBottom ? "Half TAB"
+                       : m_outputMode == OutputMode::ColumnInterlaced ? "Col Interlaced"
+                       : m_outputMode == OutputMode::Anaglyph         ? "Anaglyph"
+                                                                      : OutputModeName(m_outputMode));
   if (!m_outputVersion.empty())
     line("Runtime", "%s", m_outputVersion.c_str());
   line("Blending", m_blend ? "on" : "off");
@@ -2573,8 +2580,8 @@ void App::RenderOverlay() {
   count("Missed refreshes", m_missedRefreshes);
   if (m_recorder.Recording()) {
     const Recorder::Status status = m_recorder.GetStatus();
-    line("Recording", "%s%s", TimeText(status.seconds).c_str(), status.waiting ? " (paused)" : "");
-    line("Not recorded", "%u", status.lost);
+    line("Recording", "%s", status.waiting ? "paused" : TimeText(status.seconds).c_str());
+    line("Lost in recording", "%u", status.lost);
   }
 
   ImDrawList *list = ImGui::GetForegroundDrawList();
@@ -2587,13 +2594,8 @@ void App::RenderOverlay() {
                         IM_COL32(0, 0, 0, 190), 12.0f);
     list->AddText(ImGui::GetFont(), textSize, at, IM_COL32_WHITE, message.c_str());
   }
-  // Wide enough for every number, so that it changes only with the names in it.
-  if (!noSignal || m_overlayChars == 0)
-    m_overlayChars = 18 + static_cast<int>(std::max({size_t(m_recorder.Recording() ? 16 : 11),
-                                                     FormatText().size(),
-                                                     strlen(OutputModeName(m_outputMode)),
-                                                     std::min<size_t>(m_outputVersion.size(), 25)}));
-  const ImVec2 size(ImGui::CalcTextSize("0").x * m_overlayChars, ImGui::CalcTextSize(text.c_str()).y);
+  // Always as wide as the longest line can get, see line().
+  const ImVec2 size(ImGui::CalcTextSize("0").x * (18 + 14), ImGui::CalcTextSize(text.c_str()).y);
   const ImVec2 corner(float(kOverlayWidth) - size.x - 64.0f, 40.0f);
   if (m_showOverlay) {
     list->AddRectFilled(corner, ImVec2(corner.x + size.x + 24.0f, corner.y + size.y + 24.0f),

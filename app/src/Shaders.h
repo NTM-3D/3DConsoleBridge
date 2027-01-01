@@ -14,7 +14,8 @@ struct ShaderConfig {
   float overlayShift;
   float overlayScale[2];
   float lowerShift;
-  float unused[3];
+  int bt601;
+  float unused[2];
 };
 static_assert(sizeof(ShaderConfig) % 16 == 0);
 
@@ -40,7 +41,8 @@ cbuffer Config : register(b0) {
     float OverlayShift;  // how far each eye's overlay moves inwards, which brings it forward
     float2 OverlayScale; // share of the eye's area that the overlay fills
     float LowerShift;    // how many lines the lower eye of frame packing sits too low
-    float3 Unused;
+    int   Bt601;         // the frame was decoded as BT.709, but it is BT.601
+    float2 Unused;
 };
 
 struct PSInput { float4 position : SV_Position; float2 uv : TEXCOORD0; };
@@ -50,6 +52,16 @@ PSInput VSMain(uint id : SV_VertexID) {
     o.uv = float2((id << 1) & 2, id & 2);
     o.position = float4(o.uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), 0.0f, 1.0f);
     return o;
+}
+
+// A colour of the captured frame. Undoes BT.709 and then does BT.601.
+float3 Captured(Texture2D frame, float2 at) {
+    float3 color = frame.SampleLevel(Linear, at, 0).rgb;
+    if (Bt601)
+        color = saturate(float3(dot(color, float3( 0.91360f, 0.07848f,  0.00792f)),
+                                dot(color, float3(-0.10504f, 1.17217f, -0.06713f)),
+                                dot(color, float3( 0.00958f, 0.03222f,  0.95820f))));
+    return color;
 }
 
 float3 SampleFrame(int eye, float2 uv) {
@@ -85,10 +97,10 @@ float3 SampleFrame(int eye, float2 uv) {
         origin.y = source ? extent.y : 0.0f;
     }
     float2 p = SourceRect.xy + origin + clamp(uv * extent, lowest, extent + highest);
-    float3 color = InputTexture.SampleLevel(Linear, p / size, 0).rgb;
+    float3 color = Captured(InputTexture, p / size);
     if (NextShare > 0.0f) {
         // Mixed as light, which is what the eye adds up. A gamma of 2 is close enough.
-        float3 next = NextTexture.SampleLevel(Linear, p / size, 0).rgb;
+        float3 next = Captured(NextTexture, p / size);
         color = sqrt(lerp(color * color, next * next, NextShare));
     }
 

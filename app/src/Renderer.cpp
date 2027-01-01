@@ -323,6 +323,7 @@ void Renderer::Draw(ID3D11RenderTargetView *target, UINT width, UINT height,
   config.trimAbove = settings.trimAbove;
   config.trimBelow = settings.trimBelow;
   config.lowerShift = settings.lowerShift;
+  config.bt601 = settings.bt601;
   config.nextShare = settings.next ? settings.nextShare : 0.0f;
   config.sourceRect[0] = settings.sourceX;
   config.sourceRect[1] = settings.sourceY;

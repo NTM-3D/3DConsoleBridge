@@ -286,13 +286,18 @@ Programs read the card's state over USB HID (report ID 1, command `0xA1` and a p
 
 | Page | Contents |
 |---|---|
-| 0 | Input state and the real size of the HDMI input. This is how 3DConsoleBridge knows that 3D has started. |
+| 0 | Input state, the real size of the HDMI input and its colour space. This is how 3DConsoleBridge knows that 3D has started. |
 | 1 | How long a frame of the HDMI input takes, in steps of 1 / 24 MHz |
 | 3 | The size and rate being sent: 21 = 1920x2206, 22 = 1280x1470 |
+| 13 | More about the HDMI signal, such as the bits per colour |
+| 15 | Whether there is a signal that the card can't show |
+| 17 | Transmission errors on the HDMI cable, per colour channel |
 | 18 | Size and position of the image within the frame, and whether it is 1:1 |
 | 19 | MS2130 only: counters for input and output frames, jumps and doubtful times |
 
 On the MS2130, a read takes time away from the timing control, so a program should not ask more than about once a second for long.
+
+Command `0xA2` reads and changes settings. Key 1 is the latency of the MS2130: 0 = tear-free, 1 = low latency. It is forgotten when the card is unplugged.
 
 ### Version 1.1
 
@@ -398,7 +403,7 @@ card -> Media Foundation -> copy on the GPU -> queue -> choose and draw one per 
 |---|---|
 | Capture, queue, lost frames | `Capture`, `Pacing.h` |
 | 3D detection | `StereoDetector`, `BandEdge.h` |
-| Questions to the card | `SignalMonitor` |
+| Questions to the card | `SignalMonitor`, `CardStatus.h` |
 | Drawing and output | `Renderer`, `Shaders.h`, `LeiaWeaver`, `DisplayXr` |
 | Refresh rates | `VBlankTimer`, `Edid.h`, `ScreenMode.h` |
 | Sound | `Sound`, `SoundBuffer.h` |
@@ -464,6 +469,24 @@ the signal counts as back, and everything is measured anew.
 **Measured:** the first moments after a start are uneven, too, and gave wrong values. In one start, 24.085 fps was measured for a 23.976 film, which
 switched blending on for half a minute. After a start, a new mode or a lost signal, nothing is therefore shown, counted or decided for 3 seconds, and
 a measured rate that isn't a usual video rate is only believed after 25 seconds. If the card reports the rate itself, that one counts from the start.
+
+The card reports more about it: whether there are +5 V, whether there is a clock, and whether a size is unsupported. That is in the debug log only, because a splitter gives +5 V
+even when no console is connected to it.
+
+#### Colours
+
+**Measured:** the band that consoles send as zeros in YCbCr always arrives as 0, 77, 0 in RGB, on both cards and both PCs. So Windows decodes every frame as BT.709. That is right
+for YCbCr in HD, which the card passes on as it is. But the card turns RGB into BT.601, and video below 720 lines is BT.601 as well. **Calculated:** colours were up to 28 of 255 off there.
+
+Since version 1.2.0 the program asks the card what the console sends, and for these signals the shader undoes BT.709 and applies BT.601. Recordings get the same colours.
+
+#### Low latency
+
+The MS2130 normally finishes a frame in its memory before it sends it. In low latency it sends the frame while the next one comes in, one frame earlier. The MS2130S has no such setting and always
+works that way. The developer of open-ms213x measured 16.6 ms instead of 33.3 in 1080p at 60 fps.
+
+Since version 1.2.0 the program turns it on while playing, and sets the card back when it stops, so OBS and others get the card as it was. 1080p 3D fills the memory with one frame, so nothing is gained there and the
+program leaves it tear-free. **Simulated** with the firmware's own code: in every 2D mode from 23.976 to 60 fps and in 720p 3D, sending stays at least 0.2 ms behind the incoming lines, so no frame is torn.
 
 ### Finding out what the console sends
 
@@ -738,6 +761,8 @@ The overlay shows measured values only, and "measuring" until a value can be rel
 The last four have different causes, and telling them apart was what made the stutter possible to solve. The debug log
 lists every uneven frame with its time and its cause.
 
+Its width and place never change, because it is always as wide as the longest value can get. The lines about a recording are only there while one is running.
+
 On a 3D output, the overlay floats slightly in front of the picture, so that it doesn't seem to be behind the objects it covers. In version 1.0 it lost that depth in 2D with LeiaSR and
 red/cyan, because 2D was drawn as one flat picture there. Now LeiaSR weaves 2D too while the overlay is on.
 
@@ -814,4 +839,5 @@ switched off on a PC that turns out to be too slow for it.
 - Recording with an Intel graphics card, and the two fallbacks through the main memory and on the processor, on a real PC
 - The new LeiaSR interface (SDK 1.39) on a real display
 - Column Interlaced and Checkerboard on a real display. Row Interlaced worked well on a passive 3D 4K TV.
+- The colours with a console that sends RGB, on a real display
 - Auto match on the AR glasses, and with a card that doesn't report the rate, except in a simulation

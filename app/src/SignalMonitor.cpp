@@ -19,6 +19,9 @@ constexpr UINT kRatePollMs = 200, kRateMs = 5000; // while it finds out the rate
 constexpr UINT kRateCheckMs = 5000; // the rate can change while the size stays
 constexpr BYTE kReportId = 1;
 constexpr BYTE kStatusOp = 0xA1;
+constexpr BYTE kConfigOp = 0xA2;
+constexpr BYTE kLatencyKey = 1; // 0 = tear-free, 1 = low latency
+constexpr UINT kSettleMs = 2500; // right after a change the card measures wrong
 
 // "vid_345f&pid_2130" of a device path, in lower case.
 std::wstring UsbId(std::wstring path) {
@@ -73,10 +76,21 @@ bool ReadPage(HANDLE h, BYTE page, BYTE (&reply)[9]) {
   return HidD_GetFeature(h, reply, sizeof(reply)) && reply[1] == kStatusOp && reply[2] == page;
 }
 
+// Reads a setting of the card, or changes it until it is unplugged. -1 = it has no such setting.
+int Configure(HANDLE h, BYTE key, int value = -1) {
+  BYTE report[9] = {kReportId, kConfigOp, key, value >= 0, static_cast<BYTE>(std::max(value, 0))};
+  if (!HidD_SetFeature(h, report, sizeof(report)))
+    return -1;
+  BYTE reply[9] = {kReportId};
+  return HidD_GetFeature(h, reply, sizeof(reply)) && reply[1] == kConfigOp && reply[2] == key &&
+                 reply[4] == 1
+             ? reply[3]
+             : -1;
+}
+
 // Status page 0: flags (bit 0 = HDMI locked, bit 7 = borders instead of stretching),
-// width and height, little endian.
-bool ReadStatus(HANDLE h, uint32_t &size, bool &keepsShape) {
-  BYTE reply[9];
+// width and height, little endian, and the colour space.
+bool ReadStatus(HANDLE h, BYTE (&reply)[9], uint32_t &size, bool &keepsShape) {
   if (!ReadPage(h, 0, reply))
     return false;
   const uint32_t width = reply[4] | (reply[5] << 8);
@@ -105,6 +119,7 @@ void SignalMonitor::Stop() {
   m_size = 0;
   m_fps = 0.0;
   m_stretches = false;
+  m_bt601 = false;
 }
 
 bool SignalMonitor::Get(UINT &width, UINT &height) const {
@@ -134,12 +149,27 @@ void SignalMonitor::Run() {
   UINT64 rateFrom = 0, rateRead = 0; // when it began to ask for the rate, and asked last
   bool layoutKnown = false; // see page 18
   UINT pages = 0; // how many the firmware has, see page 4
+  int ownLatency = -1, latency = -1; // the card's setting before, and now. -1 = it has none
+  bool colorsLogged = false;
+  LinkErrors errors;
+  int errorsLogged = 0;
+  int noSignal = -1; // what was logged about it
+  bool refused = false;
   while (failures < 4) { // stock firmware never answers, so stop asking
     UINT wait = kPollMs;
     uint32_t size = 0;
     bool keepsShape = false;
     m_asked = GetTickCount64();
-    if (ReadStatus(h, size, keepsShape)) {
+    BYTE status[9];
+    if (ReadStatus(h, status, size, keepsShape)) {
+      BYTE page[9];
+      if (pages == 0) {
+        pages = ReadPage(h, 4, page) ? std::max<UINT>(page[4], 1) : 1;
+        ownLatency = latency = Configure(h, kLatencyKey);
+        Log("Card's latency setting: %s", latency < 0    ? "none"
+                                          : latency == 0 ? "tear-free"
+                                                         : "low latency already");
+      }
       if (size != m_size) {
         Log("Card reports input %ux%u%s", size >> 16, size & 0xFFFF,
             keepsShape ? ", borders on" : "");
@@ -147,14 +177,48 @@ void SignalMonitor::Run() {
         m_fps = 0.0;
         rate = CardRate();
         rateFrom = m_changed;
+        errors = LinkErrors();
+        colorsLogged = false;
       }
       m_keepsShape = keepsShape;
-      BYTE page[9];
-      if (pages == 0)
-        pages = ReadPage(h, 4, page) ? std::max<UINT>(page[4], 1) : 1;
-      if (m_wantJumps.exchange(false) && pages > 19 && ReadPage(h, 19, page))
-        Log("Card lost step with the console %u times so far (counts to 255)", page[3]);
       const UINT64 now = GetTickCount64();
+      const bool settled = size != 0 && now - m_changed > kSettleMs;
+      if (size != 0)
+        m_bt601 = SentAsBt601(status[8], size >> 16, size & 0xFFFF);
+      if (settled && !colorsLogged) {
+        static const char *const kSpaces[] = {"RGB", "YCbCr 4:2:2", "YCbCr 4:4:4", "YCbCr 4:2:0"};
+        colorsLogged = true;
+        // Page 13: the bits per colour.
+        const int bits = pages > 13 && ReadPage(h, 13, page) ? page[6] : 0;
+        Log("Card reports %s, %d bits per colour, and sends BT.%s", kSpaces[status[8] & 3], bits,
+            m_bt601 ? "601" : "709");
+      }
+      // Without a signal: what the card does see. Splitters give +5 V even without a console.
+      if (size != 0) {
+        noSignal = -1;
+      } else {
+        const bool more = pages > 15 && ReadPage(h, 15, page);
+        const int seen = (status[3] & 6) | (more ? page[3] << 8 | page[4] << 16 : 0);
+        if (seen != noSignal) {
+          noSignal = seen;
+          Log("No signal: +5 V %s, clock %s, page 15: %02x %02x", seen & 2 ? "yes" : "no",
+              seen & 4 ? "yes" : "no", seen >> 8 & 0xFF, seen >> 16 & 0xFF);
+        }
+      }
+      const bool lost = m_frameLost.exchange(false);
+      if (lost && pages > 19 && ReadPage(h, 19, page))
+        Log("Card lost step with the console %u times so far (counts to 255)", page[3]);
+      // Page 17: errors on the HDMI cable since the signal came, at most 32767 per channel.
+      if (settled && pages > 17 && (lost || now - rateRead > kRateCheckMs) &&
+          ReadPage(h, 17, page)) {
+        const uint16_t counts[3] = {static_cast<uint16_t>(page[3] | page[4] << 8),
+                                    static_cast<uint16_t>(page[5] | page[6] << 8),
+                                    static_cast<uint16_t>(page[7] | page[8] << 8)};
+        const unsigned more = errors.Add(counts);
+        if ((more > 0 || lost) && ++errorsLogged <= 200)
+          Log("Errors on the HDMI cable: %u new, %u %u %u in all", more, errors.last[0],
+              errors.last[1], errors.last[2]);
+      }
       if (size != 0 &&
           ((m_fps == 0.0 && now - rateFrom < kRateMs) || now - rateRead > kRateCheckMs)) {
         // Page 1: how long a frame of the input takes, 0 = unknown.
@@ -184,6 +248,20 @@ void SignalMonitor::Run() {
           wait = kRatePollMs;
         }
       }
+      // Before the size is known to the others, because they open the stream for it then.
+      const int wanted = latency < 0 ? latency
+                                     : WantedLatency(ownLatency, latency, size >> 16,
+                                                     size & 0xFFFF, m_fps);
+      if (wanted != latency) {
+        const char *const name = wanted == 1 ? "low latency" : "tear-free";
+        if (Configure(h, kLatencyKey, wanted) == wanted) {
+          latency = wanted;
+          Log("Card set to %s", name);
+        } else if (!refused) {
+          refused = true;
+          Log("Card didn't take the setting %s, trying again", name);
+        }
+      }
       m_size = size;
       m_answers = true;
       failures = 0;
@@ -193,6 +271,8 @@ void SignalMonitor::Run() {
     if (WaitForSingleObject(m_stopEvent, wait) != WAIT_TIMEOUT)
       break;
   }
+  if (latency >= 0 && latency != ownLatency)
+    Configure(h, kLatencyKey, ownLatency); // for OBS and others
   m_answers = false;
   m_size = 0;
   m_fps = 0.0;

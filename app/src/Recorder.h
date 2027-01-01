@@ -31,6 +31,7 @@ struct RecordView {
   StereoLayout layout = StereoLayout::Mono;
   bool swapEyes = false;
   float trimAbove = 0.0f, trimBelow = 0.0f, lowerShift = 0.0f;
+  bool bt601 = false;
   float source[4] = {};  // x, y, width, height
   double interval = 0.0; // seconds per frame
   bool present = false;  // whether the console sends anything

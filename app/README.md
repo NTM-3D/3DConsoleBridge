@@ -68,7 +68,7 @@ The window shows the length of the current file and how many frames are missing 
 
 ### Stutter and lost frames
 
-Press **2** for the overlay. On a 3D output it floats slightly in front of the picture, in 2D as well, by as much as you choose with **Advanced > Overlay pop-out**. All rates in it are measured. **Frame size** is what the console sends, if the card runs our firmware, and otherwise what the card delivers. The display's rate comes from timing its refreshes, because Windows only reports what it was asked for. **Latency** is the time from the card handing over a frame until the refresh that shows it.
+Press **2** for the overlay. On a 3D output it floats slightly in front of the picture, in 2D as well, by as much as you choose with **Advanced > Overlay pop-out**. All rates in it are measured. **Frame size** is what the console sends, if the card runs our firmware, and otherwise what the card delivers. The display's rate comes from timing its refreshes, because Windows only reports what it was asked for. FP stands for frame packing, SBS for Side by Side and TAB for Top and Bottom (Over/Under). **Latency** is the time from the card handing over a frame until the refresh that shows it.
 
 While the console sends nothing, such as when a game switches the mode, the overlay says "no signal" and none of the counters below move. After that, and after every start or switch of the display, the measured values say "measuring" for 3 seconds, and the counters begin only then.
 
@@ -85,6 +85,8 @@ At any other rate, some frames would have to stay for one refresh longer than ot
 
 To keep the delay short, no finished frame waits for the display, and each one is chosen halfway to the refresh that shows it. A PC that can't keep up with that does it earlier, and if refreshes are still missed, the program works one refresh ahead. With LeiaSR it always does. That adds one refresh of delay, which is included in **Latency**.
 
+With our firmware, the program switches the MS2130 to low latency in 2D and 720p 3D while you play, and back when you stop. That takes one frame of delay off inside the card. The MS2130S is always that fast.
+
 ### When the picture stops
 
 If the stream breaks, the program keeps the last picture and opens the card again. If a full-size 3D format gives no picture after two tries, it uses 1920x1080 instead until you press Start again.
@@ -99,7 +101,7 @@ The program needs no installation. It writes only to its own folder, so it can b
 
 - `3DConsoleBridge.ini`: the settings
 - `Recordings`: what you record
-- `3DConsoleBridge.log`: only while **Advanced > Debug log** is on. It lists the card's formats, the display, every error, every uneven frame with its time and cause, and every change of the numbers in the overlay. It starts anew each time the program starts or the switch is turned on, and includes the details from the start of the program.
+- `3DConsoleBridge.log`: only while **Advanced > Debug log** is on. It lists the card's formats, the display, every error, every uneven frame with its time and cause, transmission errors on the HDMI cable, and every change of the numbers in the overlay. It starts anew each time the program starts or the switch is turned on, and includes the details from the start of the program.
 
 If nothing can be saved in the folder, the window says so. Move the program to one that you can write to then.
 
