@@ -7,7 +7,7 @@ It works without modifying the console, and you can still record or stream with 
 ## Download
 
 - Program for Windows: [3DConsoleBridge v1.1.2](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/v1.1.2)
-- Firmware for the capture card: [3DConsoleBridge firmware v1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1). Read the warning below before you flash it.
+- Firmware for the capture card: [3DConsoleBridge firmware v1.1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1.1). Read the warning below before you flash it.
 
 > [!CAUTION]
 > **Flashing firmware is risky and can permanently break (brick) your capture card.** It may also void the warranty.
@@ -113,13 +113,13 @@ Another card can't use this firmware, but 3DConsoleBridge also accepts 3D that a
 
 The same tool flashes both cards. It finds the card, refuses a file made for the other one, saves a backup of the firmware on it, writes the new one and checks it.
 
-1. Download [firmware v1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1) and unzip it.
+1. Download [firmware v1.1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1.1) and unzip it.
 2. Connect only the card you want to flash, and close every program that uses it.
 3. Open PowerShell in the folder and run the line for your card:
 
    ```powershell
-   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.1.bin       # MS2130
-   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.1.bin      # MS2130S
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.1.1.bin       # MS2130
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.1.1.bin      # MS2130S
    ```
 
 4. Wait for the last line, which starts with `Done.` With the backup, this takes two to three minutes. Don't unplug the card before that.

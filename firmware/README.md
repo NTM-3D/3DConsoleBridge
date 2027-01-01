@@ -1,4 +1,4 @@
-# 3DConsoleBridge capture firmware 1.1
+# 3DConsoleBridge capture firmware 1.1.1
 
 > [!CAUTION]
 > **Flashing firmware is risky and can permanently break (brick) your capture card.** It may also void the warranty.
@@ -15,8 +15,8 @@ Firmware for capture cards with the MacroSilicon MS2130 or MS2130S chip. It pass
 
 | Card | USB ID | File |
 |---|---|---|
-| MS2130 | `345f:2130` | `3DConsoleBridge-MS2130-1.1.bin` |
-| MS2130S | `345f:2132` | `3DConsoleBridge-MS2130S-1.1.bin` |
+| MS2130 | `345f:2130` | `3DConsoleBridge-MS2130-1.1.1.bin` |
+| MS2130S | `345f:2132` | `3DConsoleBridge-MS2130S-1.1.1.bin` |
 
 The files are not interchangeable. Device Manager shows the USB ID under Details > Hardware Ids.
 
@@ -34,7 +34,7 @@ otherwise the screen stays black. A PS3 always sends it. On a PS4, you can turn 
 
 ## Flashing on Windows
 
-Download the zip from [firmware v1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1): it has these files and the `tools` folder used below.
+Download the zip from [firmware v1.1.1](https://github.com/NTM-3D/3DConsoleBridge/releases/tag/firmware-1.1.1): it has these files and the `tools` folder used below.
 
 > [!IMPORTANT]
 > **After the first flash, unplug the card from the PC and plug it back in.** Until you do, it keeps running the old firmware, without the new 3D sizes.
@@ -47,8 +47,8 @@ saves a backup of the firmware on it, writes the new one and checks it.
 2. Open PowerShell in this folder and run the line for your card:
 
    ```powershell
-   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.1.bin       # MS2130
-   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.1.bin      # MS2130S
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130-1.1.1.bin       # MS2130
+   .\tools\open-ms2130-flash.exe 3DConsoleBridge-MS2130S-1.1.1.bin      # MS2130S
    ```
 
 3. Wait for the last line, which starts with `Done.` With the backup, this takes two to three minutes. Don't unplug the card before that.
@@ -60,7 +60,7 @@ saves a backup of the firmware on it, writes the new one and checks it.
 Every flash saves the firmware that is on the card at that moment as `backup-....bin` in this folder. Backups are never overwritten.
 **Keep the one from your first flash:** it is your card's original firmware. To put a backup back, give its name to the tool instead of the new firmware's.
 
-To update from 1.0, run the same command.
+To update from an older version, run the same command.
 
 ### If something goes wrong
 
@@ -70,8 +70,8 @@ To update from 1.0, run the same command.
   the command. Check the label on the card or the chip first: in recovery mode the tool can't always tell which card it is, and the wrong model can permanently break it.
 
   ```powershell
-  .\tools\open-ms2130-flash.exe -b ms2130 3DConsoleBridge-MS2130-1.1.bin
-  .\tools\open-ms2130-flash.exe -b ms2130s 3DConsoleBridge-MS2130S-1.1.bin
+  .\tools\open-ms2130-flash.exe -b ms2130 3DConsoleBridge-MS2130-1.1.1.bin
+  .\tools\open-ms2130-flash.exe -b ms2130s 3DConsoleBridge-MS2130S-1.1.1.bin
   ```
 
 ## Checking a card

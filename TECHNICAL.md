@@ -26,6 +26,7 @@ Statements are marked where it matters:
   - [Open questions](#open-questions)
   - [Status pages for programs](#status-pages-for-programs)
   - [Version 1.1](#version-11)
+  - [Version 1.1.1](#version-111)
   - [Flashing and rescue](#flashing-and-rescue)
   - [Building and testing](#building-and-testing)
 - [Software](#software)
@@ -312,6 +313,18 @@ Both images now come from the same source. The 3D sizes are the same as in 1.0. 
 
 All but the last come from later versions of open-ms213x. The changes there to the timing of tear-free and low-latency output were left out, because they
 touch the code that keeps 3D free of lost frames.
+
+### Version 1.1.1
+
+One fault of 1.1 is fixed on both cards: after a signal change the picture could flash and stay black nearly all the time.
+
+Between two of its checks ten times a second, the firmware looks at the input more often and shows black when the size differs, because the console is then changing
+its mode. In 1.1 this fast look compared the width in clocks of the HDMI link, and the slower check compared it in pixels. With 12-bit colour, 1920 and 1921 clocks are both
+1280 pixels. If the first reading after a signal change was one clock too high, the slower check never corrected it, and the fast look made the picture black again
+every time. Both compare pixels now.
+
+**Simulated:** with the code of 1.1, the picture was black 99 % of the time until the next signal change. With 1.1.1 it isn't. **Assumed:** this is what was seen once on an MS2130 with 1.1
+in 720p 3D. It went away after switching to 2D and back.
 
 ### Flashing and rescue
 

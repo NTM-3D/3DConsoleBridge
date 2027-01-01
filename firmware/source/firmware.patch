@@ -678,7 +678,7 @@ index 7c57429..8068053 100644
              || (match_n == 1u && gl_e > (int16_t)(gl_p >> 2) && (int16_t)(gl_e - gl_last) > (int16_t)MS(2u)))) {
              gl_first = 1u;                   /* the whole error at once */
 diff --git a/src/hdmirx.c b/src/hdmirx.c
-index 05b9ca7..33d7824 100644
+index 05b9ca7..a93b8e0 100644
 --- a/src/hdmirx.c
 +++ b/src/hdmirx.c
 @@ -18,6 +18,9 @@
@@ -699,18 +699,17 @@ index 05b9ca7..33d7824 100644
  
  void dwc_hdmi_write32(uint16_t addr, uint32_t val) {
      XREG32(addr) = val;     /* the last (high) byte writes the word */
-@@ -387,6 +391,10 @@ static __xdata uint16_t hdmi_poll_div;
+@@ -387,6 +391,9 @@ static __xdata uint16_t hdmi_poll_div;
  static __xdata uint16_t hdmi_poll_uf;     /* DSTS.SOFFN at the last poll */
  static __xdata uint16_t hdmi_last_w;
  static __xdata uint16_t hdmi_last_h;
-+static __xdata uint16_t hdmi_raw_w;       /* hdmi_last_w as the register had it: TMDS clocks */
 +#define HDMI_REFITS 3u
 +static __xdata uint8_t  hdmi_refits;      /* video_input_stale() repairs with this size */
 +__xdata uint8_t hdmi_dbg_refits;          /* all of them since the power-up (wraps) */
  #ifndef BOARD_MS2130S
  #define HDMI_ILACE_POLLS 5u               /* ~0.5 s */
  static __xdata uint8_t hdmi_ilace;        /* the last answer of hdmirx_is_interlaced(), the scaler is set up for it */
-@@ -440,12 +448,18 @@ uint32_t hdmirx_get_frame_ticks_now(void) {
+@@ -440,12 +447,17 @@ uint32_t hdmirx_get_frame_ticks_now(void) {
      return t;
  }
  
@@ -723,13 +722,12 @@ index 05b9ca7..33d7824 100644
  static void hdmirx_forget_mode(void) {
      hdmi_last_w = 0u;
      hdmi_last_h = 0u;
-+    hdmi_raw_w = 0u;
  #ifndef BOARD_MS2130S
 +    hdmi_watch_left = WATCH_TRIES;
      hdmi_frame_ticks = 0uL;
      hdmi_cand_ticks = 0uL;
      hdmi_ticks_stable = 0u;
-@@ -783,7 +797,7 @@ uint8_t hdmirx_get_input_size(__xdata uint16_t *w, __xdata uint16_t *h) {
+@@ -783,7 +795,7 @@ uint8_t hdmirx_get_input_size(__xdata uint16_t *w, __xdata uint16_t *h) {
  #else
      if (hdmi_dbg_no_frames) return 0u;
  #endif
@@ -738,7 +736,7 @@ index 05b9ca7..33d7824 100644
          return 0u;
      }
      *w = iw;
-@@ -868,6 +882,81 @@ static uint8_t hdmirx_poll_clock(void) {
+@@ -868,6 +880,83 @@ static uint8_t hdmirx_poll_clock(void) {
      return hdmi_has_5v && hdmi_clk_stable && hdmi_clk_rate > HDMI_CLK_RAW_MIN;
  }
  
@@ -768,7 +766,9 @@ index 05b9ca7..33d7824 100644
 +        if ((dwc_hdmi_read32(HDMI_MD_STS) & HDMI_MD_STS_READY) != HDMI_MD_STS_READY) return 1u;
 +    } else if (part == 1u) {
 +        part = 2u;
-+        if (XREG16(HDMI_MD_HACT_PX) != hdmi_raw_w || XREG16(HDMI_MD_VAL) != hdmi_last_h) return 2u;
++        /* In pixels, as the poll compares it. In TMDS clocks a first reading that was one too high stayed for good with
++         * deep colour (1921 and 1920 are both 1280 pixels), and the picture was black nearly all the time */
++        if (hdmirx_dc_to_px(XREG16(HDMI_MD_HACT_PX)) != hdmi_last_w || XREG16(HDMI_MD_VAL) != hdmi_last_h) return 2u;
 +    } else if (part == 2u) {
 +        part = 3u;
 +        if (hdmirx_read_avi() != hdmi_last_cs) return 3u;
@@ -837,11 +837,9 @@ index 05b9ca7..33d7824 100644
      errors = hdmirx_s_link_errors();
      hdmirx_get_raw_size(&w, &h);
      if (!ready || w < 50u || h < 50u) {
-@@ -996,7 +1084,15 @@ static void hdmirx_s_poll(void) {
-     } else {
+@@ -997,6 +1085,13 @@ static void hdmirx_s_poll(void) {
          if (w != hdmi_last_w || h != hdmi_last_h) {
              hdmi_last_w = w;
-+            hdmi_raw_w = XREG16(HDMI_MD_HACT_PX);
              hdmi_last_h = h;
 +            hdmi_refits = 0u;
 +            hdmi_stable_cnt = 0u;
@@ -853,7 +851,7 @@ index 05b9ca7..33d7824 100644
              hdmi_stable_cnt = 0u;
              hdmi_locked = 0u;
              hdmi_dbg_rx_state = S_RX_TIMING;
-@@ -1037,54 +1133,6 @@ __xdata uint16_t hdmi_dbg_poll_skip;  /* writable: bit n leaves out part n (1..8
+@@ -1037,54 +1132,6 @@ __xdata uint16_t hdmi_dbg_poll_skip;  /* writable: bit n leaves out part n (1..8
  
  static __xdata uint16_t hdmi_stall_uf;
  
@@ -908,7 +906,7 @@ index 05b9ca7..33d7824 100644
  void hdmirx_poll(void) {
      static __xdata uint8_t pass;
      uint16_t uf;
-@@ -1096,7 +1144,14 @@ void hdmirx_poll(void) {
+@@ -1096,7 +1143,14 @@ void hdmirx_poll(void) {
              audio_stall_poll();
          }
      }
@@ -924,7 +922,7 @@ index 05b9ca7..33d7824 100644
      if (hdmi_dbg_poll_skip && hdmi_poll_step && (hdmi_dbg_poll_skip & (1u << hdmi_poll_step))) {
          hdmi_poll_step = (hdmi_poll_step == 8u) ? 0u : hdmi_poll_step + 1u;
          return;
-@@ -1123,14 +1178,8 @@ void hdmirx_poll(void) {
+@@ -1123,14 +1177,8 @@ void hdmirx_poll(void) {
          hdmirx_update_colorspace(0u);
          break;
      case 3u:
@@ -941,7 +939,7 @@ index 05b9ca7..33d7824 100644
          if (hdmi_locked == hdmi_s_told) break;
          hdmi_s_told = hdmi_locked;
          if (hdmi_locked) {
-@@ -1258,6 +1307,8 @@ static uint8_t hdmirx_link_stalled(void) {
+@@ -1258,6 +1306,8 @@ static uint8_t hdmirx_link_stalled(void) {
  }
  
  void hdmirx_poll(void) {
@@ -950,7 +948,7 @@ index 05b9ca7..33d7824 100644
      /* Run at ~10 Hz inside main loop so USB polling stays ultra-responsive: every 104 ms of USB
       * (micro)frames (DSTS.SOFFN, 125 us). Not 100 ms, which is three 30 fps frames: the poll then met
       * the output VSYNC again and again in some streams, and the genlock saw those VSYNCs late. The
-@@ -1304,7 +1355,8 @@ void hdmirx_poll(void) {
+@@ -1304,7 +1354,8 @@ void hdmirx_poll(void) {
              /* Switch from hardware test pattern to live HDMI input & apply AVI CSC */
              hdmirx_update_colorspace(1u);
              hdmirx_poll_framerate(1u);
@@ -960,11 +958,7 @@ index 05b9ca7..33d7824 100644
              /* Release HDMI RX audio FIFO & configure ASRC for detected sample rate */
              audio_on_hdmi_lock();
              /* Hand over UVC stream from NO SIGNAL -> live HDMI at clean frame boundary */
-@@ -1355,11 +1407,17 @@ void hdmirx_poll(void) {
-                  * below never ran (4K30 -> 480p/576p/640x480: wrong scaler, silent audio). */
-                 hdmirx_forget_mode();
-                 hdmi_last_w = iw;
-+                hdmi_raw_w = XREG16(HDMI_MD_HACT_PX);
+@@ -1358,8 +1409,13 @@ void hdmirx_poll(void) {
                  hdmi_last_h = ih;
                  hdmi_ilace_polls = 0u;
                  (void)hdmirx_is_interlaced();
@@ -978,7 +972,7 @@ index 05b9ca7..33d7824 100644
              } else if (!hdmi_dbg_no_frames) { /* the registers below are stale without frames */
                  /* 0xF618 reads 0x0001 while the pipeline is gated if no stream has run since
                   * boot, so only trust it ungated. Before, the gated-from-boot case re-pulsed
-@@ -1376,6 +1434,7 @@ void hdmirx_poll(void) {
+@@ -1376,6 +1432,7 @@ void hdmirx_poll(void) {
                      hdmirx_poll_framerate(0u);
                  }
                  video_genlock_poll();
@@ -3022,7 +3016,7 @@ index f5b0cef..d12fe97 100644
      test_cadence();
      test_hold();
 diff --git a/tests/hdmirx_s_test.c b/tests/hdmirx_s_test.c
-index f240090..1ba1d22 100644
+index f240090..74f6aae 100644
 --- a/tests/hdmirx_s_test.c
 +++ b/tests/hdmirx_s_test.c
 @@ -27,6 +27,9 @@ uint8_t uvc_is_streaming(void) { return 0; }
@@ -3044,10 +3038,21 @@ index f240090..1ba1d22 100644
      told_locked = 1; told_cs = video_cs;
  }
  static int blanked;
-@@ -288,6 +293,27 @@ static void test_watch(void) {
+@@ -288,6 +293,38 @@ static void test_watch(void) {
      CHECK(!blanked && told_locked && video_cs == HDMI_CS_YCBCR422);
  }
  
++/* 12-bit colour: the first reading of the width was one clock too high, which is the same number of pixels. The watch
++ * must not see a difference that the poll never takes over: the picture stayed black */
++static void test_first_reading_off(void) {
++    boot();
++    put32(HDMI_PDEC_AVI_HB, 0x0D02u); put32(HDMI_PDEC_AVI_PB, 0x40000u);
++    source(37977, 1921, 1470, 2475, 6); run(12); expect_size(1280, 1470);
++    CHECK(told_locked);
++    source(37977, 1920, 1470, 2475, 6); hdmi_dbg_watch_hits = 0; blanked = 0; run(200);
++    CHECK(!hdmi_dbg_watch_hits && !blanked && told_locked); expect_size(1280, 1470);
++}
++
 +/* The mode detector was off by a few lines just when the picture was started */
 +static void test_misread_size(void) {
 +    static const uint16_t m[][4] = { {25318, 1920, 1080, 2200}, {25318, 1280, 1470, 1650}, {25318, 1920, 2205, 2750}, {12658, 1280, 720, 1650} };
@@ -3072,21 +3077,21 @@ index f240090..1ba1d22 100644
  /* AVMUTE: black at once, until the new signal is started or 0.6 s after the mute without one */
  static void test_avmute(void) {
      int i;
-@@ -388,7 +414,7 @@ void restart_tick(void) { }
+@@ -388,7 +425,7 @@ void restart_tick(void) { }
  void flash_trial_tick(uint8_t configured) { CHECK(configured == 1); trial_calls++; }
  
  int main(void) {
 -    test_init(); test_modes(); test_slow_loop(); test_loss(); test_first_range(); test_colour_after_loss(); test_late_infoframe(); test_dvi_after_hdmi(); test_watch(); test_avmute(); test_deep_colour(); test_equalizer(); test_no_timing(); test_dead_phy(); test_edid();
-+    test_init(); test_modes(); test_slow_loop(); test_loss(); test_first_range(); test_colour_after_loss(); test_late_infoframe(); test_dvi_after_hdmi(); test_watch(); test_avmute(); test_misread_size(); test_deep_colour(); test_equalizer(); test_no_timing(); test_dead_phy(); test_edid();
++    test_init(); test_modes(); test_slow_loop(); test_loss(); test_first_range(); test_colour_after_loss(); test_late_infoframe(); test_dvi_after_hdmi(); test_watch(); test_avmute(); test_first_reading_off(); test_misread_size(); test_deep_colour(); test_equalizer(); test_no_timing(); test_dead_phy(); test_edid();
      CHECK(trial_calls > 20);               /* the header restore gets its 10 Hz tick */
      puts("MS2130S HDMI receiver tests passed");
      return 0;
 diff --git a/tests/hdmirx_test.c b/tests/hdmirx_test.c
 new file mode 100644
-index 0000000..484d6d4
+index 0000000..1184357
 --- /dev/null
 +++ b/tests/hdmirx_test.c
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,184 @@
 +/* SPDX-License-Identifier: MIT */
 +/* Host test for the MS2130's and MS2131's watch on a running input in src/hdmirx.c: black at the first sign of
 + * another mode, never with a steady one, and back again, also through hdmirx_poll() and with what src/video.c then
@@ -3141,7 +3146,7 @@ index 0000000..484d6d4
 +    put32(HDMI_MD_STS, 0x7F07u); put32(HDMI_MD_HACT_PX, 1920u); put32(HDMI_MD_VAL, 1080u);
 +    put32(HDMI_PDEC_AVI_HB, 0x0D02u); put32(HDMI_PDEC_AVI_PB, 0x40000u);
 +    put32(HDMI_CKM_RESULT, 0x30000u | 25344u); put32(HDMI_PDEC_GCP, 1u);
-+    hdmi_locked = 1u; hdmi_last_w = hdmi_raw_w = 1920u; hdmi_last_h = 1080u; hdmi_last_cs = HDMI_CS_RGB; hdmi_dc = 0u;
++    hdmi_locked = 1u; hdmi_last_w = 1920u; hdmi_last_h = 1080u; hdmi_last_cs = HDMI_CS_RGB; hdmi_dc = 0u;
 +    hdmi_dvi_polls = hdmi_blank = hdmi_mute_polls = hdmi_dbg_watch_hits = hdmi_dbg_watch_why = 0u;
 +    hdmi_watch_left = WATCH_TRIES; hdmi_dbg_no_frames = 0u; hdmi_dbg_bad_size = 0u; hdmi_unlock_cnt = 0u;
 +    xreg[HDMI_SETUP_CTRL + 3u] = 0x0Fu; hdmi_lock_clk = 25344u; hdmi_last_band = hdmirx_clk_band(25344u); hdmi_ilace = 0u;
@@ -3211,6 +3216,23 @@ index 0000000..484d6d4
 +    CHECK(!is_black() && hdmi_watch_left == 0u);
 +}
 +
++/* The first reading of a new mode can be off. With deep colour the poll sees no difference in pixels then, and the
++ * watch must not see one either: it made the picture black again after every release */
++static void test_first_reading_off(void) {
++    static const struct { uint8_t dc; uint16_t right; } in[] = { { 0u, 1280u }, { 1u, 1600u }, { 2u, 1920u }, { 3u, 2560u } };
++    unsigned k, i, dark;
++    int off;
++    for (k = 0; k < 4u; k++) for (off = -3; off <= 3; off++) {
++        steady();
++        hdmi_dc = in[k].dc; put32(HDMI_STS, hdmi_dc ? (uint32_t)(4u + hdmi_dc) << 28 : 0u);
++        put32(HDMI_MD_VAL, 1470u); put32(HDMI_MD_HACT_PX, (uint32_t)(in[k].right + off));
++        poll_10hz();                                        /* takes the size as it reads now */
++        put32(HDMI_MD_HACT_PX, in[k].right);
++        for (i = dark = 0; i < 100u; i++) { passes(60); dark += is_black(); poll_10hz(); }
++        CHECK(dark <= 4u && !is_black() && hdmi_last_w == 1280u && hdmi_dbg_watch_hits <= 2u);
++    }
++}
++
 +/* What the capture shows: the user's blank or test pattern goes before the black, which goes before the picture */
 +static void test_pattern_order(void) {
 +    steady();
@@ -3232,7 +3254,7 @@ index 0000000..484d6d4
 +    steady(); put32(HDMI_CKM_RESULT, 0x10000u | 25344u); CHECK(look() == 5u && ticks() == 2u);
 +
 +    /* deep colour and interlaced: the detector's own numbers count, as in the poll */
-+    steady(); hdmi_dc = 2u; hdmi_raw_w = 2880u; put32(HDMI_MD_HACT_PX, 2880u); CHECK(look() == 0u);
++    steady(); hdmi_dc = 2u; put32(HDMI_MD_HACT_PX, 2880u); CHECK(look() == 0u);
 +    steady(); hdmi_last_h = 540u; put32(HDMI_MD_VAL, 540u); put32(HDMI_MD_STS, 0x7F0Fu); CHECK(look() == 0u);
 +    /* DVI: the registers still hold the InfoFrame of the HDMI source before it */
 +    steady(); hdmi_dvi_polls = HDMI_DVI_POLLS; put32(HDMI_PDEC_AVI_PB, 0x20u); CHECK(look() == 0u);
@@ -3249,13 +3271,14 @@ index 0000000..484d6d4
 +    steady(); put32(HDMI_MD_VAL, 720u); video_streaming = 0; CHECK(look() == 0u);
 +    test_mode_change();
 +    test_not_black_for_good();
++    test_first_reading_off();
 +    test_pattern_order();
 +    printf("hdmirx watch on a running input, mode changes, incomplete timing, what is shown: ok\n");
 +    return 0;
 +}
 diff --git a/tests/input_refit_test.c b/tests/input_refit_test.c
 new file mode 100644
-index 0000000..2b5dbbb
+index 0000000..7dbff6b
 --- /dev/null
 +++ b/tests/input_refit_test.c
 @@ -0,0 +1,157 @@
@@ -3344,7 +3367,7 @@ index 0000000..2b5dbbb
 +    put32(HDMI_PDEC_AVI_HB, 0x0D02u); put32(HDMI_PDEC_AVI_PB, 0x40000u);
 +    put32(HDMI_CKM_RESULT, 0x30000u | 25344u); put32(HDMI_PDEC_GCP, 1u); put32(HDMI_STS, deep ? 0x60000000uL : 0u);
 +    xreg[HDMI_SETUP_CTRL + 3u] = 0x0Fu; xreg[REG_IN_ACTIVE_PX_H] = 7u;
-+    hdmi_locked = 1u; hdmi_last_w = i->w; hdmi_raw_w = raw; hdmi_last_h = i->h; hdmi_last_cs = HDMI_CS_RGB; hdmi_dc = deep ? 2u : 0u;
++    hdmi_locked = 1u; hdmi_last_w = i->w; hdmi_last_h = i->h; hdmi_last_cs = HDMI_CS_RGB; hdmi_dc = deep ? 2u : 0u;
 +    hdmi_dvi_polls = hdmi_blank = hdmi_mute_polls = 0u; hdmi_refits = 0u; hdmi_frame_ticks = (uint32_t)(24e6 / i->hz);
 +    hdmi_dbg_no_frames = 0u; hdmi_dbg_bad_size = 0u; hdmi_unlock_cnt = 0u; hdmi_settle_polls = 0u;
 +    hdmi_lock_clk = 25344u; hdmi_last_band = hdmirx_clk_band(25344u); hdmi_ilace = 0u;
